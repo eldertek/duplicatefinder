@@ -19,11 +19,13 @@
 					:initial-min-size-bytes="minSizeBytes"
 					:has-duplicates="hasDuplicates"
 					:pagination-reset-token="paginationResetToken"
+					:pro-companion-installed="proCompanionInstalled"
 					@open-duplicate="openDuplicate"
 					@open-settings="settingsOpen = true"
 					@open-projects="settingsOpen = true"
 					@view-project="viewProject"
 					@show-help="showHelp"
+					@show-pro-modal="openProUpgradeModal"
 					@query-options-changed="handleQueryOptionsChanged"
 					@load-more-start="onLoadMoreStart"
 					@update-acknowledged-duplicates="updateAcknowledgedDuplicates"
@@ -131,6 +133,30 @@
 								<line x1="9" y1="14" x2="15" y2="14"></line>
 							</svg>
 							<span>{{ t('duplicatefinder', 'Empty Folders') }}</span>
+						</button>
+						<button
+							v-if="activeView === 'details' && !proCompanionInstalled"
+							type="button"
+							class="topbar-pro-button"
+							:title="t('duplicatefinder', 'Explore Duplicate Finder Pro')"
+							:aria-label="t('duplicatefinder', 'Duplicate Finder Pro')"
+							@click="openProUpgradeModal">
+							<svg
+								xmlns="http://www.w3.org/2000/svg"
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true">
+								<polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+								<polyline points="2 17 12 22 22 17"></polyline>
+								<polyline points="2 12 12 17 22 12"></polyline>
+							</svg>
+							<span>{{ t('duplicatefinder', 'Pro') }}</span>
 						</button>
 						<button
 							v-if="activeView !== 'bulk-delete'"
@@ -630,6 +656,13 @@
 					</div>
 				</div>
 			</dialog>
+
+			<ProUpgradeModal
+				v-if="!proCompanionInstalled"
+				:open="proModalOpen"
+				:initial-dont-show-again="proModalDismissed"
+				@close="closeProUpgradeModal"
+				@open-pro-link="handleProLinkOpened" />
 		</template>
 	</NcContent>
 </template>
@@ -647,7 +680,14 @@ import ProjectDuplicates from './components/ProjectDuplicates.vue';
 import OnboardingGuide from './components/help/OnboardingGuide.vue';
 import UsageExamples from './components/help/UsageExamples.vue';
 import FAQ from './components/help/FAQ.vue';
+import ProUpgradeModal from './components/ProUpgradeModal.vue';
 import * as api from '@/tools/api';
+import {
+	isProCompanionInstalled,
+	loadProModalPreferences,
+	saveProModalPreferences,
+	shouldAutoOpenProModal,
+} from '@/tools/duplicatePreferences';
 import {
 	removeDuplicateFromList,
 	loadUiPreferences,
@@ -708,6 +748,7 @@ export default {
 		OnboardingGuide,
 		UsageExamples,
 		FAQ,
+		ProUpgradeModal,
 		FilterSettings
 	},
 	data() {
@@ -778,6 +819,12 @@ export default {
 			keydownHandler: null,
 			shortcutsDialogOpen: false,
 			lastFocusedBeforeShortcuts: null,
+			proCompanionInstalled: false,
+			proModalOpen: false,
+			proModalDismissed: false,
+			proModalAutoShown: false,
+			proModalAutoOpenTimer: null,
+			proModalAutoOpenDelayMs: 900,
 		};
 	},
 	computed: {
@@ -886,6 +933,7 @@ export default {
 		},
 	},
 	async created() {
+		this.initializeProModalState()
 		this.visibilityHandler = () => {
 			if (
 				typeof document !== 'undefined'
@@ -899,6 +947,7 @@ export default {
 			document.addEventListener('visibilitychange', this.visibilityHandler)
 		}
 		await this.loadInitialData()
+		this.scheduleAutoProModal()
 	},
 	mounted() {
 		this.keydownHandler = event => this.handleGlobalKeydown(event)
@@ -908,6 +957,7 @@ export default {
 	},
 	beforeDestroy() {
 		this.clearScanPollTimer()
+		this.clearProModalAutoOpenTimer()
 		if (this.visibilityHandler && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
 			document.removeEventListener('visibilitychange', this.visibilityHandler)
 			this.visibilityHandler = null
@@ -1123,11 +1173,24 @@ export default {
 					}
 				}
 			}
-			if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
-				const openAriaDialog = document.querySelector(
+			if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+				const openAriaDialogs = document.querySelectorAll(
 					'[role="dialog"]:not([aria-hidden="true"]), [role="alertdialog"]:not([aria-hidden="true"]), [aria-modal="true"]:not([aria-hidden="true"])'
 				)
-				if (openAriaDialog && openAriaDialog !== this.$refs.shortcutsDialog) {
+				for (const openAriaDialog of openAriaDialogs) {
+					if (openAriaDialog === this.$refs.shortcutsDialog) {
+						continue
+					}
+					if (openAriaDialog.tagName === 'DIALOG' && !openAriaDialog.hasAttribute('open')) {
+						continue
+					}
+					if (
+						typeof window !== 'undefined'
+						&& typeof window.getComputedStyle === 'function'
+						&& window.getComputedStyle(openAriaDialog).display === 'none'
+					) {
+						continue
+					}
 					return true
 				}
 			}
@@ -1139,6 +1202,7 @@ export default {
 				|| this.settingsOpen
 				|| this.helpModalOpen
 				|| this.emptyFoldersModalOpen
+				|| this.proModalOpen
 				|| (this.confirmDialog && this.confirmDialog.open)
 				|| this.hasOpenBlockingDialog()
 			)
@@ -1955,6 +2019,125 @@ export default {
 		},
 		escapeRegex(string) {
 			return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+		},
+		getSafeLocalStorage() {
+			try {
+				return typeof window !== 'undefined' ? window.localStorage : null
+			} catch (error) {
+				return null
+			}
+		},
+		initializeProModalState() {
+			this.proCompanionInstalled = typeof isProCompanionInstalled === 'function'
+				? Boolean(isProCompanionInstalled())
+				: false
+			const prefs = typeof loadProModalPreferences === 'function'
+				? loadProModalPreferences(this.getSafeLocalStorage())
+				: { dismissed: false, autoShown: false }
+			this.proModalDismissed = Boolean(prefs && prefs.dismissed)
+			this.proModalAutoShown = Boolean(prefs && prefs.autoShown)
+		},
+		clearProModalAutoOpenTimer() {
+			if (this.proModalAutoOpenTimer) {
+				clearTimeout(this.proModalAutoOpenTimer)
+				this.proModalAutoOpenTimer = null
+			}
+		},
+		scheduleAutoProModal() {
+			this.clearProModalAutoOpenTimer()
+			if (this._isDestroyed || this.proModalOpen || typeof shouldAutoOpenProModal !== 'function') {
+				return
+			}
+			const canShow = shouldAutoOpenProModal({
+				hasDuplicates: this.hasDuplicates,
+				proCompanionInstalled: this.proCompanionInstalled,
+				preferences: {
+					dismissed: this.proModalDismissed,
+					autoShown: this.proModalAutoShown,
+				},
+			})
+			if (!canShow) {
+				return
+			}
+			const delay = Number.isFinite(Number(this.proModalAutoOpenDelayMs))
+				? Math.max(0, Number(this.proModalAutoOpenDelayMs))
+				: 900
+			this.proModalAutoOpenTimer = setTimeout(() => {
+				this.proModalAutoOpenTimer = null
+				this.maybeAutoOpenProModal()
+			}, delay)
+			if (this.proModalAutoOpenTimer && typeof this.proModalAutoOpenTimer.unref === 'function') {
+				this.proModalAutoOpenTimer.unref()
+			}
+		},
+		maybeAutoOpenProModal() {
+			if (
+				this._isDestroyed
+				|| this.proModalOpen
+				|| this.settingsOpen
+				|| this.helpModalOpen
+				|| this.emptyFoldersModalOpen
+				|| this.shortcutsDialogOpen
+				|| (this.confirmDialog && this.confirmDialog.open)
+				|| this.hasOpenBlockingDialog()
+			) {
+				return false
+			}
+			if (typeof shouldAutoOpenProModal !== 'function') {
+				return false
+			}
+			const canShow = shouldAutoOpenProModal({
+				hasDuplicates: this.hasDuplicates,
+				proCompanionInstalled: this.proCompanionInstalled,
+				preferences: {
+					dismissed: this.proModalDismissed,
+					autoShown: this.proModalAutoShown,
+				},
+			})
+			if (!canShow) {
+				return false
+			}
+			this.proModalAutoShown = true
+			if (typeof saveProModalPreferences === 'function') {
+				saveProModalPreferences(this.getSafeLocalStorage(), {
+					dismissed: this.proModalDismissed,
+					autoShown: true,
+				})
+			}
+			this.proModalOpen = true
+			return true
+		},
+		openProUpgradeModal() {
+			this.clearProModalAutoOpenTimer()
+			if (this.proCompanionInstalled) {
+				return false
+			}
+			this.proModalOpen = true
+			return true
+		},
+		closeProUpgradeModal(payload = {}) {
+			this.proModalOpen = false
+			const dontShowAgain = Boolean(payload && payload.dontShowAgain)
+			this.proModalDismissed = dontShowAgain
+			this.proModalAutoShown = true
+			if (typeof saveProModalPreferences === 'function') {
+				saveProModalPreferences(this.getSafeLocalStorage(), {
+					dismissed: this.proModalDismissed,
+					autoShown: true,
+				})
+			}
+		},
+		handleProLinkOpened(payload = {}) {
+			if (payload && payload.dontShowAgain) {
+				this.proModalDismissed = true
+			}
+			this.proModalAutoShown = true
+			if (typeof saveProModalPreferences === 'function') {
+				saveProModalPreferences(this.getSafeLocalStorage(), {
+					dismissed: this.proModalDismissed,
+					autoShown: true,
+				})
+			}
 		}
 	}
 }
@@ -2115,7 +2298,8 @@ export default {
 }
 
 .app-content-topbar .topbar-scan-button,
-.app-content-topbar .topbar-empty-folders-button {
+.app-content-topbar .topbar-empty-folders-button,
+.app-content-topbar .topbar-pro-button {
 	display: inline-flex !important;
 	align-items: center !important;
 	justify-content: center !important;
@@ -2136,7 +2320,8 @@ export default {
 }
 
 .app-content-topbar .topbar-scan-button svg,
-.app-content-topbar .topbar-empty-folders-button svg {
+.app-content-topbar .topbar-empty-folders-button svg,
+.app-content-topbar .topbar-pro-button svg {
 	display: block !important;
 	flex-shrink: 0;
 }
@@ -2144,7 +2329,9 @@ export default {
 .app-content-topbar .topbar-scan-button:hover:not(:disabled),
 .app-content-topbar .topbar-scan-button:focus-visible:not(:disabled),
 .app-content-topbar .topbar-empty-folders-button:hover:not(:disabled),
-.app-content-topbar .topbar-empty-folders-button:focus-visible:not(:disabled) {
+.app-content-topbar .topbar-empty-folders-button:focus-visible:not(:disabled),
+.app-content-topbar .topbar-pro-button:hover:not(:disabled),
+.app-content-topbar .topbar-pro-button:focus-visible:not(:disabled) {
 	background-color: var(--color-background-dark);
 	border-color: var(--color-primary-element);
 }
@@ -2274,6 +2461,7 @@ export default {
 
 .app-content-topbar .topbar-scan-button > *,
 .app-content-topbar .topbar-empty-folders-button > *,
+.app-content-topbar .topbar-pro-button > *,
 .app-content-topbar .topbar-bulk-delete-button > * {
 	pointer-events: none;
 }
@@ -2359,6 +2547,7 @@ export default {
 
 	.app-content-topbar .topbar-scan-button,
 	.app-content-topbar .topbar-empty-folders-button,
+	.app-content-topbar .topbar-pro-button,
 	.app-content-topbar .topbar-bulk-delete-button {
 		min-height: 44px;
 	}
@@ -2667,6 +2856,7 @@ export default {
 .topbar-count-help:focus-visible,
 .app-content-topbar .topbar-scan-button:focus-visible,
 .app-content-topbar .topbar-empty-folders-button:focus-visible,
+.app-content-topbar .topbar-pro-button:focus-visible,
 .app-content-topbar .topbar-bulk-delete-button:focus-visible,
 .nc-confirm-dialog__button:focus-visible {
 	outline: 2px solid var(--color-primary-element, #0082c9) !important;

@@ -303,3 +303,165 @@ export function filterDuplicatesByFolderPrefix(duplicates, folderQuery = '') {
 		return parsed.exclude ? !hasMatch : hasMatch
 	})
 }
+
+export const PRO_MODAL_PREFERENCES_STORAGE_KEY = 'duplicatefinder:pro-modal-preferences'
+
+export const DEFAULT_PRO_MODAL_PREFERENCES = Object.freeze({
+	dismissed: false,
+	autoShown: false,
+})
+
+/**
+ * Compute the storage key for Duplicate Finder Pro modal preferences, scoped per Nextcloud user.
+ *
+ * @param {object} [options] - Optional configuration.
+ * @param {string} [options.storageKey] - Explicit storage key override.
+ * @return {string} Storage key string.
+ */
+export function getProModalPreferencesStorageKey(options = {}) {
+	if (options && typeof options.storageKey === 'string' && options.storageKey.trim().length > 0) {
+		return options.storageKey.trim()
+	}
+	const baseKey = getTriagePreferencesStorageKey()
+	if (baseKey.startsWith(`${TRIAGE_PREFERENCES_STORAGE_KEY}:`)) {
+		const uidSuffix = baseKey.slice(TRIAGE_PREFERENCES_STORAGE_KEY.length)
+		return `${PRO_MODAL_PREFERENCES_STORAGE_KEY}${uidSuffix}`
+	}
+	return PRO_MODAL_PREFERENCES_STORAGE_KEY
+}
+
+/**
+ * Sanitize raw Pro modal preferences against a strict boolean whitelist.
+ *
+ * @param {object|null|undefined} raw - Raw preference object.
+ * @return {{ dismissed: boolean, autoShown: boolean }} Sanitized preferences.
+ */
+export function sanitizeProModalPreferences(raw) {
+	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+		return {
+			dismissed: DEFAULT_PRO_MODAL_PREFERENCES.dismissed,
+			autoShown: DEFAULT_PRO_MODAL_PREFERENCES.autoShown,
+		}
+	}
+	return {
+		dismissed: Boolean(raw.dismissed),
+		autoShown: Boolean(raw.autoShown),
+	}
+}
+
+/**
+ * Safely load Pro modal preferences from storage.
+ *
+ * @param {Storage|object|null|undefined} [storage] - Storage instance (defaults to window.localStorage).
+ * @param {object} [options] - Optional storageKey override.
+ * @return {{ dismissed: boolean, autoShown: boolean }} Validated Pro modal preferences.
+ */
+export function loadProModalPreferences(storage, options = {}) {
+	try {
+		const target = resolveStorage(storage)
+		if (!target || typeof target.getItem !== 'function') {
+			return sanitizeProModalPreferences(null)
+		}
+		const key = getProModalPreferencesStorageKey(options)
+		const raw = target.getItem(key)
+		if (typeof raw !== 'string' || raw.trim() === '') {
+			return sanitizeProModalPreferences(null)
+		}
+		return sanitizeProModalPreferences(JSON.parse(raw))
+	} catch (error) {
+		return sanitizeProModalPreferences(null)
+	}
+}
+
+/**
+ * Safely persist Pro modal preferences to storage.
+ *
+ * @param {Storage|object|null|undefined} storage - Storage instance (defaults to window.localStorage).
+ * @param {object|null|undefined} prefs - Preferences to persist.
+ * @param {object} [options] - Optional storageKey override.
+ * @return {boolean} True when persisted, false otherwise.
+ */
+export function saveProModalPreferences(storage, prefs, options = {}) {
+	try {
+		const target = resolveStorage(storage)
+		if (!target || typeof target.setItem !== 'function') {
+			return false
+		}
+		const sanitized = sanitizeProModalPreferences(prefs)
+		const key = getProModalPreferencesStorageKey(options)
+		target.setItem(key, JSON.stringify({
+			dismissed: sanitized.dismissed,
+			autoShown: sanitized.autoShown,
+		}))
+		return true
+	} catch (error) {
+		return false
+	}
+}
+
+/**
+ * Detect whether the optional Duplicate Finder Pro companion app is installed in this Nextcloud instance
+ * from server-provided initial state or Nextcloud global app metadata.
+ *
+ * @param {Document|null|undefined} [doc] - Document reference (defaults to global document).
+ * @param {Window|object|null|undefined} [win] - Window reference (defaults to global window).
+ * @return {boolean} True when duplicatefinder_pro is detected as installed.
+ */
+export function isProCompanionInstalled(doc, win) {
+	const targetDoc = doc !== undefined
+		? doc
+		: (typeof document !== 'undefined' ? document : null)
+	const targetWin = win !== undefined
+		? win
+		: (typeof window !== 'undefined' ? window : null)
+
+	try {
+		if (targetDoc && typeof targetDoc.getElementById === 'function') {
+			const stateEl = targetDoc.getElementById('initial-state-duplicatefinder-pro_companion_installed')
+			const rawValue = stateEl && typeof stateEl.value === 'string'
+				? stateEl.value.trim()
+				: (stateEl && typeof stateEl.getAttribute === 'function' ? (stateEl.getAttribute('value') || '').trim() : '')
+			if (rawValue) {
+				let decoded = rawValue
+				if (typeof atob === 'function') {
+					try {
+						decoded = atob(rawValue)
+					} catch (decodeError) {
+						decoded = rawValue
+					}
+				}
+				const parsed = JSON.parse(decoded)
+				return Boolean(parsed)
+			}
+		}
+	} catch (error) {
+		// Ignore malformed DOM initial state and fall back safely
+	}
+
+	try {
+		if (targetWin && Array.isArray(targetWin._oc_apps)) {
+			return targetWin._oc_apps.includes('duplicatefinder_pro')
+		}
+	} catch (error) {
+		return false
+	}
+
+	return false
+}
+
+/**
+ * Determine whether the informational Pro modal should auto-open once on load.
+ *
+ * @param {object} params - Decision context.
+ * @param {boolean} params.hasDuplicates - Whether at least one duplicate group is present.
+ * @param {boolean} params.proCompanionInstalled - Whether duplicatefinder_pro is already installed.
+ * @param {{ dismissed?: boolean, autoShown?: boolean }|null|undefined} params.preferences - Stored modal prefs.
+ * @return {boolean} True only when duplicates exist, Pro is not installed, and user has not seen/dismissed it.
+ */
+export function shouldAutoOpenProModal({ hasDuplicates, proCompanionInstalled, preferences } = {}) {
+	if (!hasDuplicates || proCompanionInstalled) {
+		return false
+	}
+	const prefs = sanitizeProModalPreferences(preferences)
+	return !prefs.dismissed && !prefs.autoShown
+}

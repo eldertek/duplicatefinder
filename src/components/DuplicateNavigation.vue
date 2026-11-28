@@ -228,6 +228,30 @@
                         <span>{{ t('duplicatefinder', 'FAQ') }}</span>
                         <span class="menu-item-description">{{ t('duplicatefinder', 'Find answers to common questions') }}</span>
                     </button>
+
+                    <button
+                        v-if="!proCompanionInstalled"
+                        type="button"
+                        class="menu-item pro-upgrade-menu-item"
+                        @click="$emit('show-pro-modal'); toggleHelpMenu()">
+                        <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="16"
+                            height="16"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true">
+                            <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                            <polyline points="2 17 12 22 22 17"></polyline>
+                            <polyline points="2 12 12 17 22 12"></polyline>
+                        </svg>
+                        <span>{{ t('duplicatefinder', 'Duplicate Finder Pro') }}</span>
+                        <span class="menu-item-description">{{ t('duplicatefinder', 'Multi-user governance, dHash photo clustering, and offline Ed25519 license') }}</span>
+                    </button>
                 </div>
                 
                 <div class="menu-footer">
@@ -436,6 +460,40 @@
                     </div>
                 </div>
                 <div
+                    v-if="isAdvancedOrHigher && folderBreakdown.length > 0"
+                    class="folder-insights-bar"
+                    role="group"
+                    :aria-label="t('duplicatefinder', 'Top wasted folders by reclaimable space')">
+                    <div class="folder-insights-header">
+                        <span class="folder-insights-label">
+                            {{ t('duplicatefinder', 'Top wasted folders') }}
+                        </span>
+                    </div>
+                    <div class="folder-insights-list">
+                        <button
+                            v-for="item in folderBreakdown"
+                            :key="item.folder"
+                            type="button"
+                            class="folder-insight-chip"
+                            :class="{ 'active': isFolderInsightActive(item.folder) }"
+                            :data-folder="item.folder"
+                            :aria-pressed="isFolderInsightActive(item.folder) ? 'true' : 'false'"
+                            :title="t('duplicatefinder', '{folder}: {size} reclaimable ({pct}%, {groups} groups)', {
+                                folder: item.folder,
+                                size: item.reclaimableFormatted,
+                                pct: item.sharePct,
+                                groups: item.groupCount,
+                            })"
+                            @click="toggleFolderInsightFilter(item.folder)">
+                            <span class="folder-insight-path">{{ item.folder }}</span>
+                            <span class="folder-insight-meta">
+                                <span class="folder-insight-size">{{ item.reclaimableFormatted }}</span>
+                                <span class="folder-insight-pct">{{ item.sharePct }}%</span>
+                            </span>
+                        </button>
+                    </div>
+                </div>
+                <div
                     v-if="activeFilterChips.length > 0"
                     class="active-filter-chips"
                     role="group"
@@ -495,6 +553,21 @@
                                 <line x1="12" y1="15" x2="12" y2="3"></line>
                             </svg>
                             <span>{{ t('duplicatefinder', 'Export JSON') }}</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="export-md-button"
+                            :disabled="filteredDuplicatesForExport.length === 0"
+                            :title="t('duplicatefinder', 'Export filtered duplicates as Markdown')"
+                            :aria-label="t('duplicatefinder', 'Export Markdown')"
+                            @click="exportFilteredMarkdown">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                                <line x1="16" y1="13" x2="8" y2="13"></line>
+                                <line x1="16" y1="17" x2="8" y2="17"></line>
+                            </svg>
+                            <span>{{ t('duplicatefinder', 'Export Markdown') }}</span>
                         </button>
                     </div>
                 </div>
@@ -661,10 +734,15 @@ import {
     loadTriagePreferences,
     saveTriagePreferences,
 } from '@/tools/duplicatePreferences';
-import { downloadDuplicatesCsv, downloadDuplicatesJson } from '@/tools/duplicateSelectionAndExport';
+import {
+    downloadDuplicatesCsv,
+    downloadDuplicatesJson,
+    downloadDuplicatesMarkdown,
+} from '@/tools/duplicateSelectionAndExport';
 import { sortDuplicatesDeterministically } from '@/tools/duplicateSortHelper';
 import {
     computeExtensionBreakdown,
+    computeFolderBreakdown,
     computeGroupReclaimableBytes,
     findLargestDuplicateGroup,
     formatBytes,
@@ -733,6 +811,10 @@ export default {
         paginationResetToken: {
             type: Number,
             default: 0
+        },
+        proCompanionInstalled: {
+            type: Boolean,
+            default: false
         }
     },
     data() {
@@ -1089,6 +1171,20 @@ export default {
         extensionBreakdown() {
             return computeExtensionBreakdown(this.baseFilteredDuplicatesForStats, 3);
         },
+        baseFilteredDuplicatesForFolderStats() {
+            const unacknowledged = Array.isArray(this.unacknowledgedDuplicates)
+                ? this.unacknowledgedDuplicates
+                : [];
+            const acknowledged = Array.isArray(this.acknowledgedDuplicates)
+                ? this.acknowledgedDuplicates
+                : [];
+            return this.applyClientFilters([...unacknowledged, ...acknowledged], {
+                ignoreFolder: true,
+            });
+        },
+        folderBreakdown() {
+            return computeFolderBreakdown(this.baseFilteredDuplicatesForFolderStats, 4);
+        },
         largestDuplicateGroup() {
             return findLargestDuplicateGroup(this.filteredDuplicatesForExport);
         },
@@ -1170,6 +1266,24 @@ export default {
                 return false;
             }
             return downloadDuplicatesJson(this.filteredDuplicatesForExport, 'duplicates-export.json');
+        },
+        exportFilteredMarkdown() {
+            if (this.filteredDuplicatesForExport.length === 0) {
+                return false;
+            }
+            return downloadDuplicatesMarkdown(this.filteredDuplicatesForExport, 'duplicates-audit.md');
+        },
+        isFolderInsightActive(folder) {
+            if (typeof folder !== 'string' || !folder.trim()) {
+                return false;
+            }
+            return this.folderQuery.trim().toLowerCase() === folder.trim().toLowerCase();
+        },
+        toggleFolderInsightFilter(folder) {
+            if (typeof folder !== 'string' || !folder.trim()) {
+                return;
+            }
+            this.folderQuery = this.isFolderInsightActive(folder) ? '' : folder.trim();
         },
         focusSearch() {
             if (this.$refs.searchBar && typeof this.$refs.searchBar.focus === 'function') {
@@ -1411,6 +1525,9 @@ export default {
                     ignoreMinSize: this.selectedMinSizePreset !== 'custom',
                 });
             });
+            if (filterOptions && filterOptions.ignoreFolder) {
+                return filtered;
+            }
             return filterDuplicatesByFolderPrefix(filtered, this.folderQuery);
         },
         setMinSizeBytes(bytes) {
@@ -2918,6 +3035,120 @@ export default {
     color: var(--color-primary-element-text, var(--color-primary-text, #ffffff)) !important;
 }
 
+.folder-insights-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-block: 6px;
+    padding-inline: 8px;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background-color: var(--color-main-background);
+    max-inline-size: 100%;
+    box-sizing: border-box;
+}
+
+.folder-insights-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    inline-size: 100%;
+    max-inline-size: 100%;
+    box-sizing: border-box;
+}
+
+.folder-insights-label {
+    font-size: var(--df-font-size-xs, 0.75rem);
+    font-weight: 600;
+    color: var(--color-text-maxcontrast);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.folder-insights-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    inline-size: 100%;
+    max-inline-size: 100%;
+    box-sizing: border-box;
+}
+
+.folder-insight-chip {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px;
+    inline-size: 100% !important;
+    max-inline-size: 100% !important;
+    min-inline-size: 0 !important;
+    min-block-size: 44px !important;
+    padding-block: 6px !important;
+    padding-inline: 10px !important;
+    margin-block: 0 !important;
+    margin-inline: 0 !important;
+    border: 1px solid var(--color-border-dark, var(--color-border)) !important;
+    border-radius: 6px !important;
+    background-color: var(--color-background-hover) !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    color: var(--color-main-text) !important;
+    font-family: inherit !important;
+    font-size: var(--df-font-size-sm, 0.85rem) !important;
+    line-height: 1.25 !important;
+    text-align: start !important;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.folder-insight-chip:hover {
+    border-color: var(--color-primary-element, #0082c9) !important;
+}
+
+.folder-insight-chip.active {
+    background-color: var(--color-primary-element, #0082c9) !important;
+    border-color: var(--color-primary-element, #0082c9) !important;
+    color: var(--color-primary-element-text, var(--color-primary-text, #ffffff)) !important;
+    font-weight: 600 !important;
+}
+
+.folder-insight-chip:focus-visible {
+    outline: 2px solid var(--color-primary-element, #0082c9);
+    outline-offset: 2px;
+}
+
+.folder-insight-path {
+    min-inline-size: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+}
+
+.folder-insight-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.folder-insight-size {
+    font-weight: 600;
+}
+
+.folder-insight-pct {
+    font-size: var(--df-font-size-xs, 0.75rem);
+    color: var(--color-text-maxcontrast);
+}
+
+.folder-insight-chip.active .folder-insight-pct {
+    color: var(--color-primary-element-text, var(--color-primary-text, #ffffff)) !important;
+}
+
 .active-filter-chips {
     display: flex;
     flex-wrap: wrap;
@@ -3031,6 +3262,7 @@ export default {
     outline-offset: 2px;
 }
 
+.export-md-button,
 .export-json-button,
 .export-csv-button {
     display: inline-flex !important;
@@ -3060,26 +3292,34 @@ export default {
     transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
 }
 
+.export-md-button {
+    grid-column: 1 / -1;
+}
+
 .export-json-button svg,
-.export-csv-button svg {
+.export-csv-button svg,
+.export-md-button svg {
     display: block;
     flex-shrink: 0;
 }
 
 .export-json-button:hover:not(:disabled),
-.export-csv-button:hover:not(:disabled) {
+.export-csv-button:hover:not(:disabled),
+.export-md-button:hover:not(:disabled) {
     background-color: var(--color-background-hover) !important;
     border-color: var(--color-primary-element, #0082c9) !important;
 }
 
 .export-json-button:focus-visible,
-.export-csv-button:focus-visible {
+.export-csv-button:focus-visible,
+.export-md-button:focus-visible {
     outline: 2px solid var(--color-primary-element, #0082c9);
     outline-offset: 2px;
 }
 
 .export-json-button:disabled,
-.export-csv-button:disabled {
+.export-csv-button:disabled,
+.export-md-button:disabled {
     opacity: 0.45;
     cursor: not-allowed;
 }

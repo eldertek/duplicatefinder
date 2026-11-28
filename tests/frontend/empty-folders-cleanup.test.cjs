@@ -201,6 +201,7 @@ describe('Issue 231: Optional empty folder detection and batch deletion after du
 			'./components/help/OnboardingGuide.vue': { __esModule: true, default: stub('guide') },
 			'./components/help/UsageExamples.vue': { __esModule: true, default: stub('examples') },
 			'./components/help/FAQ.vue': { __esModule: true, default: stub('faq') },
+			'./components/ProUpgradeModal.vue': { __esModule: true, default: stub('pro-upgrade-modal') },
 			'./components/SearchBar.vue': { __esModule: true, default: stub('search') },
 			'./components/FilterSettings.vue': { __esModule: true, default: stub('filters') },
 			'@/tools/api': {
@@ -219,6 +220,7 @@ describe('Issue 231: Optional empty folder detection and batch deletion after du
 				},
 			},
 			'@/tools/utils': utils,
+			'@/tools/duplicatePreferences': loadModule('src/tools/duplicatePreferences.js'),
 			'@/tools/keyboardShortcuts': loadModule('src/tools/keyboardShortcuts.js'),
 			'vue-material-design-icons/Folder': icon,
 			'vue-material-design-icons/FolderRemove': icon,
@@ -289,6 +291,7 @@ describe('Issue 231: Optional empty folder detection and batch deletion after du
 			'./components/help/OnboardingGuide.vue': { __esModule: true, default: stub('guide') },
 			'./components/help/UsageExamples.vue': { __esModule: true, default: stub('examples') },
 			'./components/help/FAQ.vue': { __esModule: true, default: stub('faq') },
+			'./components/ProUpgradeModal.vue': { __esModule: true, default: stub('pro-upgrade-modal') },
 			'./components/SearchBar.vue': { __esModule: true, default: stub('search') },
 			'./components/FilterSettings.vue': { __esModule: true, default: stub('filters') },
 			'@/tools/api': {
@@ -304,6 +307,7 @@ describe('Issue 231: Optional empty folder detection and batch deletion after du
 				deleteEmptyFolders: async paths => ({ deleted: paths, errors: [] }),
 			},
 			'@/tools/utils': utils,
+			'@/tools/duplicatePreferences': loadModule('src/tools/duplicatePreferences.js'),
 			'@/tools/keyboardShortcuts': loadModule('src/tools/keyboardShortcuts.js'),
 			'vue-material-design-icons/Folder': icon,
 			'vue-material-design-icons/FolderRemove': icon,

@@ -266,3 +266,141 @@ export function findLargestDuplicateGroup(duplicates) {
 
 	return bestGroup
 }
+
+/**
+ * Extract the normalized parent folder path for a Nextcloud file path
+ * (e.g. '/alice/files/Photos/2026/img.jpg' -> '/Photos/2026', '/alice/files/readme.txt' -> '/').
+ *
+ * @param {string|null|undefined} filePath - Raw file path.
+ * @return {string} Normalized parent folder starting with '/'.
+ */
+export function extractNormalizedParentFolder(filePath) {
+	if (typeof filePath !== 'string' || !filePath.trim()) {
+		return '/'
+	}
+	const slashed = filePath.split(/[?#]/)[0].trim().replace(/\\/g, '/')
+	const withoutNcPrefix = slashed.replace(/^\/[^/]+\/files(?=\/|$)/, '')
+	const cleaned = withoutNcPrefix.replace(/^\/+|\/+$/g, '')
+	if (!cleaned) {
+		return '/'
+	}
+	const lastSlash = cleaned.lastIndexOf('/')
+	if (lastSlash <= 0) {
+		return '/'
+	}
+	return `/${cleaned.slice(0, lastSlash)}`
+}
+
+/**
+ * Aggregate reclaimable duplicate space by parent folder and return the top N folders
+ * sorted by descending reclaimable bytes, group count, and folder path.
+ *
+ * @param {Array} duplicates - Array of duplicate group objects.
+ * @param {number} [limit=4] - Maximum number of top folders to return.
+ * @return {Array<{ folder: string, reclaimableBytes: number, reclaimableFormatted: string, groupCount: number, fileCount: number, sharePct: number }>}
+ */
+export function computeFolderBreakdown(duplicates, limit = 4) {
+	if (!Array.isArray(duplicates) || duplicates.length === 0) {
+		return []
+	}
+
+	let normalizedLimit = 4
+	if (limit !== undefined && limit !== null) {
+		const numericLimit = Number(limit)
+		if (Number.isFinite(numericLimit)) {
+			if (numericLimit <= 0) {
+				return []
+			}
+			normalizedLimit = Math.floor(numericLimit)
+		}
+	}
+
+	const byFolder = new Map()
+	let totalReclaimableBytes = 0
+
+	for (const duplicate of duplicates) {
+		const info = computeGroupReclaimableInfo(duplicate)
+		if (!info.valid || !Array.isArray(duplicate.files) || duplicate.files.length <= 1) {
+			continue
+		}
+
+		totalReclaimableBytes += info.reclaimableBytes
+
+		const folderCounts = new Map()
+		let anyUnprotected = false
+		for (const file of duplicate.files) {
+			if (!file || typeof file !== 'object') {
+				continue
+			}
+			const folder = extractNormalizedParentFolder(file.path || file.name || '')
+			const isProtected = Boolean(file.isInOriginFolder)
+			if (!isProtected) {
+				anyUnprotected = true
+			}
+			const entry = folderCounts.get(folder)
+			if (entry) {
+				entry.total += 1
+				if (!isProtected) {
+					entry.unprotected += 1
+				}
+			} else {
+				folderCounts.set(folder, {
+					total: 1,
+					unprotected: isProtected ? 0 : 1,
+				})
+			}
+		}
+
+		for (const [folder, counts] of folderCounts.entries()) {
+			const effectiveCopies = anyUnprotected ? counts.unprotected : counts.total
+			if (effectiveCopies <= 0) {
+				continue
+			}
+			const folderWaste = Math.min(effectiveCopies, info.extraCopies) * info.unitSize
+			const existing = byFolder.get(folder)
+			if (existing) {
+				existing.reclaimableBytes += folderWaste
+				existing.groupCount += 1
+				existing.fileCount += counts.total
+			} else {
+				byFolder.set(folder, {
+					folder,
+					reclaimableBytes: folderWaste,
+					groupCount: 1,
+					fileCount: counts.total,
+				})
+			}
+		}
+	}
+
+	if (byFolder.size === 0) {
+		return []
+	}
+
+	const sorted = Array.from(byFolder.values()).sort((a, b) => {
+		if (b.reclaimableBytes !== a.reclaimableBytes) {
+			return b.reclaimableBytes - a.reclaimableBytes
+		}
+		if (b.groupCount !== a.groupCount) {
+			return b.groupCount - a.groupCount
+		}
+		if (a.folder < b.folder) {
+			return -1
+		}
+		if (a.folder > b.folder) {
+			return 1
+		}
+		return 0
+	})
+
+	return sorted.slice(0, normalizedLimit).map(item => ({
+		folder: item.folder,
+		reclaimableBytes: item.reclaimableBytes,
+		reclaimableFormatted: formatBytes(item.reclaimableBytes),
+		groupCount: item.groupCount,
+		fileCount: item.fileCount,
+		sharePct: totalReclaimableBytes > 0
+			? Math.min(100, Math.round((item.reclaimableBytes / totalReclaimableBytes) * 100))
+			: 0,
+	}))
+}

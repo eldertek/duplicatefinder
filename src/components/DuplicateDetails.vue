@@ -170,6 +170,20 @@
                 <span>{{ t('duplicatefinder', 'Preview') }}</span>
               </button>
 
+              <button
+                type="button"
+                class="toolbar-button compare-copies-button"
+                :class="{ 'is-active': showComparisonPanel }"
+                :aria-expanded="showComparisonPanel ? 'true' : 'false'"
+                :title="t('duplicatefinder', 'Compare copies side by side')"
+                @click="toggleComparisonPanel">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="16" rx="2" ry="2"></rect>
+                  <line x1="12" y1="4" x2="12" y2="20"></line>
+                </svg>
+                <span>{{ t('duplicatefinder', 'Compare') }}</span>
+              </button>
+
               <div class="dropdown" @keydown.esc.stop="showDropdown = false">
                 <button
                   type="button"
@@ -184,6 +198,8 @@
                 </button>
                 <div v-show="showDropdown" class="dropdown-menu">
                   <button type="button" @click="copyFileHash">{{ t('duplicatefinder', 'Copy File Hash') }}</button>
+                  <button type="button" class="copy-markdown-menu-button" @click="copyGroupMarkdown">{{ t('duplicatefinder', 'Copy Markdown summary') }}</button>
+                  <button type="button" class="export-markdown-menu-button" @click="exportGroupMarkdown">{{ t('duplicatefinder', 'Export Markdown') }}</button>
                 </div>
               </div>
             </div>
@@ -254,6 +270,84 @@
               </button>
             </div>
           </div>
+
+          <section
+            v-if="showComparisonPanel && comparisonRows.length > 0"
+            class="copy-comparison-panel"
+            role="region"
+            :aria-label="t('duplicatefinder', 'Copy comparison')">
+            <div class="copy-comparison-panel__header">
+              <h4 class="copy-comparison-panel__title">
+                {{ t('duplicatefinder', 'Copy comparison') }}
+              </h4>
+              <div class="copy-comparison-panel__actions">
+                <span
+                  class="copy-comparison-panel__status"
+                  :class="{
+                    'is-visible': Boolean(markdownCopyStatusMessage),
+                    'is-copied': markdownCopyStatus === 'copied',
+                    'is-error': markdownCopyStatus === 'error'
+                  }"
+                  role="status"
+                  aria-live="polite">
+                  {{ markdownCopyStatusMessage }}
+                </span>
+                <button
+                  type="button"
+                  class="copy-comparison-panel__button copy-markdown-button"
+                  @click="copyGroupMarkdown">
+                  {{ t('duplicatefinder', 'Copy Markdown') }}
+                </button>
+                <button
+                  type="button"
+                  class="copy-comparison-panel__button export-markdown-button"
+                  @click="exportGroupMarkdown">
+                  {{ t('duplicatefinder', 'Export Markdown') }}
+                </button>
+              </div>
+            </div>
+            <div class="copy-comparison-panel__table-wrap">
+              <table class="copy-comparison-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ t('duplicatefinder', 'File & Folder') }}</th>
+                    <th scope="col">{{ t('duplicatefinder', 'Modified (UTC)') }}</th>
+                    <th scope="col">{{ t('duplicatefinder', 'Size') }}</th>
+                    <th scope="col">{{ t('duplicatefinder', 'Depth') }}</th>
+                    <th scope="col">{{ t('duplicatefinder', 'Recommendation') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="row in comparisonRows"
+                    :key="row.key"
+                    class="copy-comparison-table__row"
+                    :class="{ 'is-recommended': row.recommendedKeep }">
+                    <td class="copy-comparison-table__path-cell">
+                      <span class="copy-comparison-table__filename">{{ row.fileName }}</span>
+                      <span class="copy-comparison-table__folder">{{ row.folder }}</span>
+                    </td>
+                    <td class="copy-comparison-table__num-cell">
+                      {{ row.modifiedFormatted || t('duplicatefinder', 'Unknown') }}
+                    </td>
+                    <td class="copy-comparison-table__num-cell">
+                      {{ row.sizeFormatted }}
+                    </td>
+                    <td class="copy-comparison-table__num-cell">
+                      {{ t('duplicatefinder', 'Level {depth}', { depth: row.pathDepth }) }}
+                    </td>
+                    <td>
+                      <span
+                        class="copy-comparison-table__badge"
+                        :class="row.recommendedKeep ? 'is-keep' : 'is-candidate'">
+                        {{ formatComparisonRecommendation(row.recommendationReason) }}
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
 
           <div class="files-card" :class="{ 'is-compact-actions': !hasMultiFolderActions }">
             <div class="files-table-header">
@@ -396,7 +490,13 @@
 import { acknowledgeDuplicate, unacknowledgeDuplicate, deleteFiles, findDuplicates as apiFindDuplicates } from '@/tools/api';
 import { copyTextSafely } from '@/tools/clipboardHelper';
 import { getFormattedSizeOfCurrentDuplicate, openFileInViewer, removeFileFromList, removeFilesFromList, getParentFolderPath, fileKey, isSameFile } from '@/tools/utils';
-import { getFileSelectionKey, selectDuplicatesByKeepRule } from '@/tools/duplicateSelectionAndExport';
+import {
+  buildGroupComparisonRows,
+  buildGroupMarkdownSummary,
+  downloadGroupMarkdown,
+  getFileSelectionKey,
+  selectDuplicatesByKeepRule,
+} from '@/tools/duplicateSelectionAndExport';
 import { annotateDuplicateMetadataBadges } from '@/tools/duplicateMetadataBadges';
 import { evaluateDeletionPlan } from '@/tools/deleteSafetyGuard';
 import { computeGroupHeaderSummary } from '@/tools/duplicateGroupSummary';
@@ -426,7 +526,11 @@ export default {
       pendingDeleteResolver: null,
       hashCopyStatus: 'idle',
       hashCopyStatusMessage: '',
-      hashCopyResetTimer: null
+      hashCopyResetTimer: null,
+      showComparisonPanel: false,
+      markdownCopyStatus: 'idle',
+      markdownCopyStatusMessage: '',
+      markdownCopyResetTimer: null
     };
   },
   watch: {
@@ -434,7 +538,9 @@ export default {
     duplicate() {
       this.selectedFiles = [];
       this.activeKeepRule = null;
+      this.showComparisonPanel = false;
       this.resetHashCopyFeedback();
+      this.resetMarkdownCopyFeedback();
       if (this.showDeleteConfirmDialog || this.pendingDeleteResolver) {
         this.resolveDeleteConfirm(false);
       }
@@ -442,6 +548,7 @@ export default {
   },
   beforeDestroy() {
     this.resetHashCopyFeedback();
+    this.resetMarkdownCopyFeedback();
     if (this.pendingDeleteResolver) {
       this.resolveDeleteConfirm(false);
     }
@@ -515,6 +622,12 @@ export default {
     },
     confirmDialogPlan() {
       return this.pendingDeletePlan || this.deletionSafetyPlan;
+    },
+    comparisonRows() {
+      if (!this.duplicate || !Array.isArray(this.duplicate.files)) {
+        return [];
+      }
+      return buildGroupComparisonRows(this.duplicate.files);
     }
   },
   methods: {
@@ -832,6 +945,58 @@ export default {
           this.showDropdown = false;
         });
       }
+    },
+    toggleComparisonPanel() {
+      this.showComparisonPanel = !this.showComparisonPanel;
+    },
+    formatComparisonRecommendation(reason) {
+      if (reason === 'protected') {
+        return this.t('duplicatefinder', 'Keep (protected)');
+      }
+      if (reason === 'oldest') {
+        return this.t('duplicatefinder', 'Keep (oldest)');
+      }
+      if (reason === 'shortest_path') {
+        return this.t('duplicatefinder', 'Keep (shortest path)');
+      }
+      return this.t('duplicatefinder', 'Extra copy');
+    },
+    resetMarkdownCopyFeedback() {
+      if (this.markdownCopyResetTimer) {
+        clearTimeout(this.markdownCopyResetTimer);
+        this.markdownCopyResetTimer = null;
+      }
+      this.markdownCopyStatus = 'idle';
+      this.markdownCopyStatusMessage = '';
+    },
+    async copyGroupMarkdown() {
+      const summary = buildGroupMarkdownSummary(this.duplicate);
+      this.showDropdown = false;
+      if (!summary) {
+        return false;
+      }
+      this.resetMarkdownCopyFeedback();
+      const copied = await copyTextSafely(summary);
+      if (copied) {
+        this.markdownCopyStatus = 'copied';
+        this.markdownCopyStatusMessage = this.t('duplicatefinder', 'Markdown copied');
+        if (typeof showSuccess === 'function') {
+          showSuccess(this.t('duplicatefinder', 'Markdown audit summary copied to clipboard'));
+        }
+      } else {
+        this.markdownCopyStatus = 'error';
+        this.markdownCopyStatusMessage = this.t('duplicatefinder', 'Copy failed');
+      }
+      this.markdownCopyResetTimer = setTimeout(() => {
+        this.markdownCopyStatus = 'idle';
+        this.markdownCopyStatusMessage = '';
+        this.markdownCopyResetTimer = null;
+      }, 2000);
+      return copied;
+    },
+    exportGroupMarkdown() {
+      this.showDropdown = false;
+      return downloadGroupMarkdown(this.duplicate, 'duplicate-group-audit.md');
     },
     openSettings() {
       this.$emit('openSettings');
@@ -1233,9 +1398,195 @@ export default {
 .select-all-button:hover:not(:disabled),
 .select-all-button:focus-visible:not(:disabled),
 .preview-button:hover:not(:disabled),
-.preview-button:focus-visible:not(:disabled) {
+.preview-button:focus-visible:not(:disabled),
+.compare-copies-button:hover:not(:disabled),
+.compare-copies-button:focus-visible:not(:disabled) {
   background-color: var(--color-background-dark);
   border-color: var(--color-primary-element, #ffffff);
+}
+
+.compare-copies-button.is-active:not(:disabled) {
+  background-color: var(--color-primary-element-light);
+  border-color: var(--color-primary-element, #0082c9);
+  color: var(--color-primary-element, #0082c9);
+}
+
+.copy-comparison-panel {
+  margin-block-end: 16px;
+  border: 1px solid var(--color-border-dark, var(--color-border));
+  border-radius: var(--border-radius-large, 10px);
+  background-color: var(--color-main-background);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.copy-comparison-panel__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-block: 10px;
+  padding-inline: 16px;
+  border-block-end: 1px solid var(--color-border-dark, var(--color-border));
+  background-color: var(--color-background-hover);
+}
+
+.copy-comparison-panel__title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--color-main-text);
+}
+
+.copy-comparison-panel__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.copy-comparison-panel__status {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.2;
+  border-radius: 999px;
+}
+
+.copy-comparison-panel__status.is-visible {
+  padding-block: 4px;
+  padding-inline: 10px;
+}
+
+.copy-comparison-panel__status.is-copied {
+  background-color: rgba(46, 125, 50, 0.14);
+  border: 1px solid rgba(46, 125, 50, 0.48);
+  color: var(--color-main-text);
+}
+
+.copy-comparison-panel__status.is-error {
+  background-color: rgba(211, 47, 47, 0.14);
+  border: 1px solid rgba(211, 47, 47, 0.48);
+  color: var(--color-main-text);
+}
+
+.copy-comparison-panel__button {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  margin: 0 !important;
+  padding-block: 6px !important;
+  padding-inline: 12px !important;
+  border-radius: var(--border-radius-large, 8px);
+  border: 1px solid var(--color-border-maxcontrast, var(--color-border-dark));
+  background-color: var(--color-main-background);
+  color: var(--color-main-text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.copy-comparison-panel__button:hover {
+  background-color: var(--color-background-dark);
+  border-color: var(--color-primary-element, #0082c9);
+}
+
+.copy-comparison-panel__button:focus-visible {
+  outline: 2px solid var(--color-primary-element, #0082c9);
+  outline-offset: 2px;
+}
+
+.copy-comparison-panel__table-wrap {
+  inline-size: 100%;
+  overflow-x: auto;
+}
+
+.copy-comparison-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+  color: var(--color-main-text);
+}
+
+.copy-comparison-table th {
+  padding-block: 9px;
+  padding-inline: 12px;
+  text-align: start;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-text-maxcontrast);
+  background-color: var(--color-background-hover);
+  border-block-end: 1px solid var(--color-border);
+  white-space: nowrap;
+}
+
+.copy-comparison-table td {
+  padding-block: 9px;
+  padding-inline: 12px;
+  border-block-end: 1px solid var(--color-border);
+  vertical-align: middle;
+}
+
+.copy-comparison-table tbody tr:last-child td {
+  border-block-end: none;
+}
+
+.copy-comparison-table__row.is-recommended {
+  background-color: var(--color-primary-element-light);
+}
+
+.copy-comparison-table__path-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 180px;
+}
+
+.copy-comparison-table__filename {
+  font-weight: 600;
+  color: var(--color-main-text);
+  overflow-wrap: anywhere;
+}
+
+.copy-comparison-table__folder {
+  font-size: 0.76rem;
+  color: var(--color-text-maxcontrast);
+  overflow-wrap: anywhere;
+}
+
+.copy-comparison-table__num-cell {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.copy-comparison-table__badge {
+  display: inline-flex;
+  align-items: center;
+  padding-block: 3px;
+  padding-inline: 8px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.copy-comparison-table__badge.is-keep {
+  background-color: rgba(46, 125, 50, 0.16);
+  border: 1px solid rgba(46, 125, 50, 0.45);
+  color: var(--color-main-text);
+}
+
+.copy-comparison-table__badge.is-candidate {
+  background-color: var(--color-background-hover);
+  border: 1px solid var(--color-border-dark, var(--color-border));
+  color: var(--color-text-maxcontrast);
 }
 
 .delete-selected-button {

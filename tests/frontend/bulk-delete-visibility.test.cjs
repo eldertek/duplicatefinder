@@ -102,6 +102,7 @@ function createAppComponent({ acknowledgedResponse, unacknowledgedResponse }) {
 		'./components/help/OnboardingGuide.vue': { __esModule: true, default: stub('guide') },
 		'./components/help/UsageExamples.vue': { __esModule: true, default: stub('examples') },
 		'./components/help/FAQ.vue': { __esModule: true, default: stub('faq') },
+		'./components/ProUpgradeModal.vue': { __esModule: true, default: stub('pro-upgrade-modal') },
 		'./components/SearchBar.vue': { __esModule: true, default: stub('search-bar') },
 		'./components/FilterSettings.vue': { __esModule: true, default: stub('filter-settings') },
 		'@/tools/api': {
@@ -109,6 +110,7 @@ function createAppComponent({ acknowledgedResponse, unacknowledgedResponse }) {
 			fetchProjects: async () => [],
 		},
 		'@/tools/utils': utils,
+		'@/tools/duplicatePreferences': loadModule('src/tools/duplicatePreferences.js'),
 		'@/tools/keyboardShortcuts': loadModule('src/tools/keyboardShortcuts.js'),
 		'vue-material-design-icons/Folder': icon,
 		'vue-material-design-icons/FolderRemove': icon,

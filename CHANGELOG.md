@@ -1,3 +1,13 @@
+## 1.11.0 - 2026-11-28
+### Added
+- **Read-only CLI command `occ duplicates:stats`** (`lib/Command/DuplicateStats.php`, `appinfo/info.xml`): Streams indexed duplicates in batches of 200 and reports global totals, per-user reclaimable space, top file extensions, top wasted folders, and unindexed users, with `--user/-u`, `--min-size/-m`, `--top/-t`, `--output=table|json`, and `--include-shared` options.
+- **Top Wasted Folders breakdown and Markdown export in Advanced/Expert sidebar** (`src/tools/duplicateStats.js`, `src/tools/duplicateSelectionAndExport.js`, `src/components/DuplicateNavigation.vue`): Ranks folders by reclaimable space while respecting protected origin folders, supports one-click folder prefix filtering, and adds a full `Export Markdown` audit report download alongside CSV and JSON exports.
+- **Quick Copy Comparison panel and group Markdown audit summary** (`src/components/DuplicateDetails.vue`, `src/tools/duplicateSelectionAndExport.js`): Adds a collapsible side-by-side copy comparison table (file & folder, UTC modification time, size, path depth, and keep recommendation) with one-click `Copy Markdown` and `Export Markdown` actions in both the panel and the `More actions` menu.
+- **Non-intrusive Duplicate Finder Pro information modal** (`src/components/ProUpgradeModal.vue`, `src/App.vue`, `src/components/DuplicateNavigation.vue`, `src/tools/duplicatePreferences.js`, `lib/Controller/PageController.php`): Explains the optional 19 EUR one-time offline Ed25519 companion app while keeping Community 100% AGPL-3.0; shows automatically once when duplicates exist, persists "Do not show again" per user, offers discreet manual reopen from the topbar and Help menu, and hides completely whenever `duplicatefinder_pro` is enabled.
+
+### Improved
+- **Complete 40-locale fallback translation parity**: Added native translations for French (`fr`), German (`de`, `de_DE`), Spanish (`es`), Italian (`it`), Dutch (`nl`), Portuguese (`pt_BR`, `pt_PT`), and Japanese (`ja`), and brought all 40 locales in `l10n-fallback/` to 100% merged coverage across all runtime strings without overwriting existing Transifex translations.
+
 ## 1.10.48 - 2026-11-26
 ### Fixed
 - **UI centering polish across navigation, menus, details, and settings (#251)**:

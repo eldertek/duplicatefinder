@@ -147,6 +147,7 @@ function createAppHarness({ acknowledged = [], unacknowledged = [], useRealDetai
 		'./components/help/OnboardingGuide.vue': { __esModule: true, default: stub('guide') },
 		'./components/help/UsageExamples.vue': { __esModule: true, default: stub('examples') },
 		'./components/help/FAQ.vue': { __esModule: true, default: stub('faq') },
+		'./components/ProUpgradeModal.vue': { __esModule: true, default: stub('pro-upgrade-modal') },
 		'./components/FilterSettings.vue': { __esModule: true, default: stub('filters') },
 		'@/tools/api': {
 			fetchDuplicates: async type => ({
@@ -161,6 +162,7 @@ function createAppHarness({ acknowledged = [], unacknowledged = [], useRealDetai
 			fetchProjects: async () => [],
 		},
 		'@/tools/utils': utils,
+		'@/tools/duplicatePreferences': loadModule('src/tools/duplicatePreferences.js'),
 		'@/tools/keyboardShortcuts': keyboardShortcuts,
 		'vue-material-design-icons/Folder': icon,
 		'vue-material-design-icons/FolderRemove': icon,
