@@ -294,6 +294,11 @@ docker compose exec -u www-data -e NEXTCLOUD_PATH=/var/www/html nextcloud sh -c 
 
 After the checks, stop the isolated instance with `docker compose down`.
 
+## Duplicate Finder Pro (Optional Companion App)
+
+Duplicate Finder Community remains 100% free and open source under `AGPL-3.0-or-later`.
+For self-hosted Nextcloud 28-35 administrators managing multi-user instances, an optional companion app is available ([Duplicate Finder Pro](https://eclipse-technology.eu/duplicatefinder-pro/), 19 EUR one-time, 100% offline Ed25519 license, zero telemetry) adding fleet-wide governance reports (`--privacy-mode`), Storage Trend quota forecasting, perceptual dHash near-duplicate photo clustering, automated dry-run cleanup policies, and a SHA-256 hash-chained audit log.
+
 ## Special thanks
 
 Big thanks to @PaulLereverend @chrros95 @Routhinator
