@@ -1,3 +1,7 @@
+## 1.11.1 - 2026-11-28
+### Fixed
+- **Database migration index name length on Nextcloud 28-31 ([#252](https://github.com/eldertek/duplicatefinder/issues/252))**: Shortened the composite `(acknowledged, hash, type)` index name in `Version11019Date20261119000500` from `duplicatefinder_dups_ack_hash_type_idx` (38 chars) to `df_dups_ack_hash_type_idx` (25 chars) to comply with Nextcloud's 30-character identifier limit across MariaDB, MySQL, PostgreSQL, and SQLite, while keeping backwards compatibility for instances where the previous index already exists. Added a regression unit test verifying all migrations in `lib/Migration/` enforce the 30-character limit.
+
 ## 1.11.0 - 2026-11-28
 ### Added
 - **Read-only CLI command `occ duplicates:stats`** (`lib/Command/DuplicateStats.php`, `appinfo/info.xml`): Streams indexed duplicates in batches of 200 and reports global totals, per-user reclaimable space, top file extensions, top wasted folders, and unindexed users, with `--user/-u`, `--min-size/-m`, `--top/-t`, `--output=table|json`, and `--include-shared` options.

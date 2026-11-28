@@ -11,6 +11,9 @@ use OCP\Migration\SimpleMigrationStep;
 
 class Version11019Date20261119000500 extends SimpleMigrationStep
 {
+    public const INDEX_NAME = 'df_dups_ack_hash_type_idx';
+    public const LEGACY_INDEX_NAME = 'duplicatefinder_dups_ack_hash_type_idx';
+
     /**
      * @param IOutput $output
      * @param Closure $schemaClosure The `\Closure` returns a `ISchemaWrapper`
@@ -32,11 +35,11 @@ class Version11019Date20261119000500 extends SimpleMigrationStep
                 $table->hasColumn('acknowledged')
                 && $table->hasColumn('hash')
                 && $table->hasColumn('type')
-                && !$table->hasIndex('duplicatefinder_dups_ack_hash_type_idx')
+                && !$this->hasAcknowledgedHashTypeIndex($table)
             ) {
                 $table->addIndex(
                     ['acknowledged', 'hash', 'type'],
-                    'duplicatefinder_dups_ack_hash_type_idx'
+                    self::INDEX_NAME
                 );
             }
 
@@ -44,5 +47,36 @@ class Version11019Date20261119000500 extends SimpleMigrationStep
         }
 
         return null;
+    }
+
+    /**
+     * Check whether the composite (acknowledged, hash, type) index already exists under
+     * the compliant <= 30-character name, the pre-1.11.1 legacy name, or any equivalent index.
+     *
+     * @param object $table Doctrine\DBAL\Schema\Table (NC <= 34) or OC\DB\Schema\Table (NC 35+)
+     */
+    private function hasAcknowledgedHashTypeIndex(object $table): bool
+    {
+        if (method_exists($table, 'hasIndex')) {
+            if ($table->hasIndex(self::INDEX_NAME) || $table->hasIndex(self::LEGACY_INDEX_NAME)) {
+                return true;
+            }
+        }
+
+        if (!method_exists($table, 'getIndexes')) {
+            return false;
+        }
+
+        foreach ($table->getIndexes() as $index) {
+            if (!method_exists($index, 'getColumns')) {
+                continue;
+            }
+            $columns = array_map('strtolower', $index->getColumns());
+            if ($columns === ['acknowledged', 'hash', 'type']) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
