@@ -354,9 +354,10 @@ describe('Duplicate Finder Pro modal and Swiss-army knife features', () => {
 
 		const cta = vm.$el.querySelector('a.pro-upgrade-dialog__primary-btn')
 		assert.ok(cta)
-		assert.equal(cta.getAttribute('href'), 'https://eclipse-technology.eu/duplicatefinder-pro/')
+		assert.equal(cta.getAttribute('href'), 'https://eclipse-technology.eu/duplicatefinder-pro/?src=nc_app')
 		assert.equal(cta.getAttribute('target'), '_blank')
 		assert.equal(cta.getAttribute('rel'), 'noopener noreferrer')
+		assert.equal(vm.$el.querySelector('.pro-upgrade-dialog__preview'), null, 'hidden when no preview data is passed')
 
 		const checkbox = vm.$el.querySelector('.pro-upgrade-dialog__checkbox')
 		assert.ok(checkbox)
@@ -574,5 +575,115 @@ describe('Duplicate Finder Pro modal and Swiss-army knife features', () => {
 		assert.equal(vmPro.$refs.duplicateNavigation.$el.querySelector('.pro-upgrade-menu-item'), null)
 
 		vmPro.$destroy()
+	})
+
+	test('ProUpgradeModal and App post-scan banner render real local Pro Format Preview counts with ?src=nc_app UTM', async () => {
+		const ProUpgradeModal = loadComponent('src/components/ProUpgradeModal.vue')
+		const samplePreview = {
+			totalFiles: 1420,
+			totalBytes: Math.round(18.4 * 1024 * 1024 * 1024),
+			packs: {
+				documents: { files: 620, bytes: 2 * 1024 * 1024 * 1024 },
+				photos: { files: 500, bytes: 6 * 1024 * 1024 * 1024 },
+				media: { files: 220, bytes: Math.round(9 * 1024 * 1024 * 1024) },
+				archives: { files: 80, bytes: Math.round(1.4 * 1024 * 1024 * 1024) },
+			},
+		}
+
+		const modalVm = new Vue({
+			render(h) {
+				return h(ProUpgradeModal, {
+					props: { open: true, proPreview: samplePreview },
+				})
+			},
+		}).$mount()
+		await settle()
+
+		const previewCard = modalVm.$el.querySelector('.pro-upgrade-dialog__preview')
+		assert.ok(previewCard, 'Pro Format Preview card renders when server volume > 0')
+		assert.ok(previewCard.textContent.includes('Pro Format Preview'))
+		assert.ok(previewCard.textContent.includes('1 420'))
+		assert.ok(previewCard.textContent.includes('18.4 GB'))
+		const packChips = previewCard.querySelectorAll('.pro-upgrade-dialog__preview-pack')
+		assert.equal(packChips.length, 4)
+		assert.ok(packChips[0].textContent.includes('Documents & PDF (620, 2 GB)'))
+		assert.ok(packChips[1].textContent.includes('HEIC, RAW & bursts (500, 6 GB)'))
+		assert.ok(packChips[2].textContent.includes('Video & Audio (220, 9 GB)'))
+		assert.ok(packChips[3].textContent.includes('Archives (80, 1.4 GB)'))
+		modalVm.$destroy()
+
+		// App.vue post-scan discreet banner
+		const utils = createUtils()
+		const icon = slotBox('span')
+		const stub = name => ({
+			name,
+			props: ['duplicate', 'projectId', 'show', 'isScanning'],
+			render(h) {
+				return h('div', { class: `stub-${name}` })
+			},
+		})
+		const DuplicateNavigation = createNavigationComponent()
+		const AppWithPreview = loadComponent('src/App.vue', {
+			'@nextcloud/vue': {
+				NcAppContent: slotBox('main'),
+				NcContent: slotBox('div'),
+				NcLoadingIcon: slotBox('span'),
+				NcAppSettingsDialog: slotBox('section'),
+				NcAppSettingsSection: slotBox('div'),
+				NcButton: slotBox('button'),
+				NcModal: slotBox('div'),
+			},
+			'./components/DuplicateNavigation.vue': { __esModule: true, default: DuplicateNavigation },
+			'./components/DuplicateDetails.vue': { __esModule: true, default: stub('duplicate-details') },
+			'./components/OriginFoldersSettings.vue': { __esModule: true, default: stub('origin') },
+			'./components/ExcludedFoldersSettings.vue': { __esModule: true, default: stub('excluded') },
+			'./components/BulkDeletionSettings.vue': { __esModule: true, default: stub('bulk') },
+			'./components/ProjectsSettings.vue': { __esModule: true, default: stub('projects') },
+			'./components/ProjectDuplicates.vue': { __esModule: true, default: stub('project-dups') },
+			'./components/help/OnboardingGuide.vue': { __esModule: true, default: stub('guide') },
+			'./components/help/UsageExamples.vue': { __esModule: true, default: stub('examples') },
+			'./components/help/FAQ.vue': { __esModule: true, default: stub('faq') },
+			'./components/ProUpgradeModal.vue': { __esModule: true, default: ProUpgradeModal },
+			'./components/FilterSettings.vue': { __esModule: true, default: stub('filters') },
+			'@/tools/api': {
+				fetchDuplicates: async () => ({
+					entities: sampleDuplicates(),
+					pagination: { currentPage: 1, totalPages: 1, totalItems: 2, hasMore: false },
+				}),
+				fetchProjects: async () => [],
+				fetchScanStatus: async () => ({ running: false, completedSeq: 3 }),
+				fetchProFormatPreview: async () => samplePreview,
+			},
+			'@/tools/utils': utils,
+			'@/tools/duplicatePreferences': loadModule('src/tools/duplicatePreferences.js'),
+			'@/tools/keyboardShortcuts': loadModule('src/tools/keyboardShortcuts.js'),
+			'vue-material-design-icons/Folder': icon,
+			'vue-material-design-icons/FolderRemove': icon,
+			'vue-material-design-icons/FolderMultiple': icon,
+			'vue-material-design-icons/Delete': icon,
+			'vue-material-design-icons/FilterOutline': icon,
+		})
+
+		const appVm = new Vue(AppWithPreview).$mount()
+		await settle()
+
+		const banner = appVm.$el.querySelector('.pro-format-preview-banner')
+		assert.ok(banner, 'discreet post-scan Pro preview banner renders when volume > 0 and Pro is not installed')
+		assert.ok(banner.textContent.includes('1 420'))
+		assert.ok(banner.textContent.includes('18.4 GB'))
+		const bannerLink = banner.querySelector('a.pro-format-preview-banner__link')
+		assert.ok(bannerLink)
+		assert.equal(bannerLink.getAttribute('href'), 'https://eclipse-technology.eu/duplicatefinder-pro/?src=nc_app')
+
+		// Dismiss button hides banner and persists per user across mounts
+		banner.querySelector('.pro-format-preview-banner__dismiss').click()
+		await settle()
+		assert.equal(appVm.$el.querySelector('.pro-format-preview-banner'), null)
+		appVm.$destroy()
+
+		const appVmReloaded = new Vue(AppWithPreview).$mount()
+		await settle()
+		assert.equal(appVmReloaded.$el.querySelector('.pro-format-preview-banner'), null)
+		appVmReloaded.$destroy()
 	})
 })

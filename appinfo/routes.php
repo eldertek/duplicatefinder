@@ -20,6 +20,7 @@ return [
 
        // Scan progress and user scan routes
        ['name' => 'scan_api#status', 'url' => '/api/scan/status', 'verb' => 'GET'],
+       ['name' => 'scan_api#proPreview', 'url' => '/api/scan/pro-preview', 'verb' => 'GET'],
        ['name' => 'scan_api#start', 'url' => '/api/scan/start', 'verb' => 'POST'],
 
        // Settings routes

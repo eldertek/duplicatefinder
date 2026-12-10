@@ -20,6 +20,12 @@ class StoreMetadataAndBulkContrastTest extends TestCase
         $dom = new DOMDocument();
         $this->assertTrue($dom->loadXML($content), 'appinfo/info.xml must be well-formed XML');
 
+        $websites = [];
+        foreach ($dom->getElementsByTagName('website') as $node) {
+            $websites[] = trim($node->textContent);
+        }
+        $this->assertSame(['https://eclipse-technology.eu/duplicatefinder-pro/'], $websites);
+
         $screenshots = [];
         foreach ($dom->getElementsByTagName('screenshot') as $node) {
             $screenshots[] = trim($node->textContent);

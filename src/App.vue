@@ -221,6 +221,68 @@
 							:style="(scanStatus.indeterminate || scanStatus.totalFiles === 0) ? {} : { width: `${scanStatus.percentage}%` }" />
 					</div>
 				</div>
+				<div
+					v-else-if="showPostScanProPreviewBanner"
+					class="pro-format-preview-banner"
+					role="region"
+					:aria-label="t('duplicatefinder', 'Pro Format Preview')">
+					<div class="pro-format-preview-banner__copy">
+						<span class="pro-format-preview-banner__title">
+							{{ t('duplicatefinder', 'Pro Format Preview') }}
+						</span>
+						<span class="pro-format-preview-banner__text">
+							{{ t('duplicatefinder', '{count} PDF/Office, HEIC/RAW, Video & Archive files ({size}) on your Nextcloud can be analyzed for near-duplicates with Duplicate Finder Pro.', {
+								count: formattedProPreviewTotalFiles,
+								size: formattedProPreviewTotalSize,
+							}) }}
+						</span>
+					</div>
+					<div class="pro-format-preview-banner__actions">
+						<a
+							class="pro-format-preview-banner__link"
+							:href="proUpgradeUrl"
+							target="_blank"
+							rel="noopener noreferrer">
+							<span>{{ t('duplicatefinder', 'Explore Duplicate Finder Pro') }}</span>
+							<svg
+								xmlns="http://www.w3.org/2000/svg"
+								width="13"
+								height="13"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true">
+								<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+								<polyline points="15 3 21 3 21 9" />
+								<line x1="10" y1="14" x2="21" y2="3" />
+							</svg>
+						</a>
+						<button
+							type="button"
+							class="pro-format-preview-banner__dismiss"
+							:title="t('duplicatefinder', 'Dismiss preview')"
+							:aria-label="t('duplicatefinder', 'Dismiss preview')"
+							@click="dismissProPreviewBanner">
+							<svg
+								xmlns="http://www.w3.org/2000/svg"
+								width="15"
+								height="15"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true">
+								<line x1="18" y1="6" x2="6" y2="18" />
+								<line x1="6" y1="6" x2="18" y2="18" />
+							</svg>
+						</button>
+					</div>
+				</div>
 
 				<template v-if="activeView === 'bulk-delete'">
 					<BulkDeletionSettings
@@ -661,6 +723,7 @@
 				v-if="!proCompanionInstalled"
 				:open="proModalOpen"
 				:initial-dont-show-again="proModalDismissed"
+				:pro-preview="proFormatPreview"
 				@close="closeProUpgradeModal"
 				@open-pro-link="handleProLinkOpened" />
 		</template>
@@ -683,9 +746,15 @@ import FAQ from './components/help/FAQ.vue';
 import ProUpgradeModal from './components/ProUpgradeModal.vue';
 import * as api from '@/tools/api';
 import {
+	PRO_UPGRADE_IN_APP_URL,
+	formatProPreviewBytes,
+	formatProPreviewCount,
 	isProCompanionInstalled,
 	loadProModalPreferences,
+	loadProPreviewBannerDismissed,
+	normalizeProFormatPreview,
 	saveProModalPreferences,
+	saveProPreviewBannerDismissed,
 	shouldAutoOpenProModal,
 } from '@/tools/duplicatePreferences';
 import {
@@ -825,6 +894,10 @@ export default {
 			proModalAutoShown: false,
 			proModalAutoOpenTimer: null,
 			proModalAutoOpenDelayMs: 900,
+			proUpgradeUrl: PRO_UPGRADE_IN_APP_URL || 'https://eclipse-technology.eu/duplicatefinder-pro/?src=nc_app',
+			proFormatPreview: null,
+			proPreviewBannerDismissed: false,
+			scanCompletedInSession: false,
 		};
 	},
 	computed: {
@@ -850,6 +923,39 @@ export default {
 		},
 		isScanRunning() {
 			return Boolean(this.scanStatus && this.scanStatus.running)
+		},
+		normalizedProPreview() {
+			return typeof normalizeProFormatPreview === 'function'
+				? normalizeProFormatPreview(this.proFormatPreview)
+				: { totalFiles: 0, totalBytes: 0, packs: {} }
+		},
+		hasProFormatPreview() {
+			return this.normalizedProPreview.totalFiles > 0 && this.normalizedProPreview.totalBytes > 0
+		},
+		showPostScanProPreviewBanner() {
+			const hasCompletedScan = Boolean(
+				this.scanCompletedInSession
+				|| Number(this.scanStatus?.completedSeq) > 0
+				|| this.hasProFormatPreview
+			)
+			return Boolean(
+				this.activeView === 'details'
+				&& !this.isScanRunning
+				&& !this.proCompanionInstalled
+				&& !this.proPreviewBannerDismissed
+				&& hasCompletedScan
+				&& this.hasProFormatPreview
+			)
+		},
+		formattedProPreviewTotalFiles() {
+			return typeof formatProPreviewCount === 'function'
+				? formatProPreviewCount(this.normalizedProPreview.totalFiles)
+				: String(this.normalizedProPreview.totalFiles)
+		},
+		formattedProPreviewTotalSize() {
+			return typeof formatProPreviewBytes === 'function'
+				? formatProPreviewBytes(this.normalizedProPreview.totalBytes)
+				: `${this.normalizedProPreview.totalBytes} B`
 		},
 		formattedEta() {
 			return this.isScanRunning ? formatScanEta(this.scanStatus.etaSeconds) : ''
@@ -1574,11 +1680,15 @@ export default {
 				const statusPromise = typeof fetchScanStatus === 'function'
 					? fetchScanStatus().catch(() => null)
 					: Promise.resolve(null)
-				const [acknowledgedResponse, unacknowledgedResponse, projectsResponse, initialScanStatus] = await Promise.all([
+				const previewPromise = (!this.proCompanionInstalled && typeof api.fetchProFormatPreview === 'function')
+					? api.fetchProFormatPreview().catch(() => null)
+					: Promise.resolve(null)
+				const [acknowledgedResponse, unacknowledgedResponse, projectsResponse, initialScanStatus, initialProPreview] = await Promise.all([
 					fetchDuplicates('acknowledged', 50, 1, queryOptions),
 					fetchDuplicates('unacknowledged', 50, 1, queryOptions),
 					fetchProjects(),
-					statusPromise
+					statusPromise,
+					previewPromise,
 				])
 
 				this.acknowledgedDuplicates = acknowledgedResponse.entities
@@ -1586,6 +1696,9 @@ export default {
 				this.acknowledgedPagination = acknowledgedResponse.pagination
 				this.unacknowledgedPagination = unacknowledgedResponse.pagination
 				this.projects = projectsResponse
+				if (initialProPreview && typeof initialProPreview === 'object') {
+					this.proFormatPreview = initialProPreview
+				}
 				if (!this.currentDuplicate && this.activeView === 'details') {
 					this.currentDuplicate = this.unacknowledgedDuplicates[0] || this.acknowledgedDuplicates[0] || null
 				}
@@ -1651,7 +1764,11 @@ export default {
 			this.clearScanPollTimer()
 
 			if (completedNewScan) {
-				await this.refreshDuplicates({ silent: true })
+				this.scanCompletedInSession = true
+				await Promise.all([
+					this.refreshDuplicates({ silent: true }),
+					this.refreshProFormatPreview(),
+				])
 				if (wasRunning && typeof notifyScanCompleted === 'function') {
 					notifyScanCompleted()
 				}
@@ -1705,8 +1822,12 @@ export default {
 					} else {
 						this.scanStatus = { ...this.scanStatus, running: false, indeterminate: false, percentage: 100 }
 						this.wasTrackingActiveScan = false
+						this.scanCompletedInSession = true
 						this.clearScanPollTimer()
-						await this.refreshDuplicates({ silent: true })
+						await Promise.all([
+							this.refreshDuplicates({ silent: true }),
+							this.refreshProFormatPreview(),
+						])
 						if (typeof notifyScanCompleted === 'function') {
 							notifyScanCompleted()
 						}
@@ -2031,11 +2152,35 @@ export default {
 			this.proCompanionInstalled = typeof isProCompanionInstalled === 'function'
 				? Boolean(isProCompanionInstalled())
 				: false
+			const storage = this.getSafeLocalStorage()
 			const prefs = typeof loadProModalPreferences === 'function'
-				? loadProModalPreferences(this.getSafeLocalStorage())
+				? loadProModalPreferences(storage)
 				: { dismissed: false, autoShown: false }
 			this.proModalDismissed = Boolean(prefs && prefs.dismissed)
 			this.proModalAutoShown = Boolean(prefs && prefs.autoShown)
+			this.proPreviewBannerDismissed = typeof loadProPreviewBannerDismissed === 'function'
+				? Boolean(loadProPreviewBannerDismissed(storage))
+				: false
+		},
+		async refreshProFormatPreview() {
+			if (this.proCompanionInstalled || typeof api.fetchProFormatPreview !== 'function') {
+				return null
+			}
+			try {
+				const preview = await api.fetchProFormatPreview()
+				if (!this._isDestroyed && preview && typeof preview === 'object') {
+					this.proFormatPreview = preview
+				}
+				return preview
+			} catch (error) {
+				return null
+			}
+		},
+		dismissProPreviewBanner() {
+			this.proPreviewBannerDismissed = true
+			if (typeof saveProPreviewBannerDismissed === 'function') {
+				saveProPreviewBannerDismissed(this.getSafeLocalStorage(), true)
+			}
 		},
 		clearProModalAutoOpenTimer() {
 			if (this.proModalAutoOpenTimer) {
@@ -2358,6 +2503,112 @@ export default {
 	padding: 12px 20px;
 	border-bottom: 1px solid var(--color-border);
 	background-color: var(--color-background-hover);
+}
+
+.pro-format-preview-banner {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 10px 16px;
+	padding-block: 10px;
+	padding-inline: 20px;
+	border-bottom: 1px solid var(--color-border);
+	background-color: var(--color-background-hover);
+	box-sizing: border-box;
+}
+
+.pro-format-preview-banner__copy {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 6px 10px;
+	min-width: 0;
+	flex: 1 1 320px;
+}
+
+.pro-format-preview-banner__title {
+	font-size: var(--df-font-size-sm, 0.85rem);
+	font-weight: 700;
+	line-height: 1.35;
+	color: var(--color-main-text);
+	white-space: nowrap;
+}
+
+.pro-format-preview-banner__text {
+	font-size: var(--df-font-size-sm, 0.85rem);
+	line-height: 1.45;
+	color: var(--color-text-maxcontrast);
+	font-variant-numeric: tabular-nums;
+}
+
+.pro-format-preview-banner__actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	flex-shrink: 0;
+}
+
+.pro-format-preview-banner__link {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-height: 32px;
+	padding-block: 5px;
+	padding-inline: 11px;
+	border: 1px solid var(--color-border-dark, var(--color-border));
+	border-radius: var(--border-radius-large, 8px);
+	background-color: var(--color-main-background);
+	color: var(--color-primary-element, #00679e);
+	font-size: var(--df-font-size-xs, 0.78rem);
+	font-weight: 600;
+	line-height: 1.25;
+	text-decoration: none;
+	white-space: nowrap;
+	box-sizing: border-box;
+	transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.pro-format-preview-banner__link:hover {
+	background-color: var(--color-background-dark);
+	border-color: var(--color-primary-element, #00679e);
+	text-decoration: none;
+}
+
+.pro-format-preview-banner__link:focus-visible {
+	outline: 2px solid var(--color-primary-element, #0082c9);
+	outline-offset: 2px;
+}
+
+.pro-format-preview-banner__dismiss {
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	width: 32px !important;
+	height: 32px !important;
+	min-width: 32px !important;
+	min-height: 32px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	border: 1px solid transparent !important;
+	border-radius: var(--border-radius-large, 8px);
+	background-color: transparent !important;
+	background-image: none !important;
+	box-shadow: none !important;
+	color: var(--color-text-maxcontrast) !important;
+	cursor: pointer;
+	transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.pro-format-preview-banner__dismiss:hover {
+	background-color: var(--color-background-dark) !important;
+	color: var(--color-main-text) !important;
+}
+
+.pro-format-preview-banner__dismiss:focus-visible {
+	outline: 2px solid var(--color-primary-element, #0082c9) !important;
+	outline-offset: 2px;
 }
 
 .scan-progress-header {

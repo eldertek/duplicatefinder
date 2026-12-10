@@ -6,6 +6,7 @@ namespace OCA\DuplicateFinder\Controller;
 
 use OCA\DuplicateFinder\AppInfo\Application;
 use OCA\DuplicateFinder\Service\FileInfoService;
+use OCA\DuplicateFinder\Service\ProFormatPreviewService;
 use OCA\DuplicateFinder\Service\ScanStatusService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\DataResponse;
@@ -22,6 +23,7 @@ class ScanApiController extends AbstractAPIController
     private ScanStatusService $scanStatusService;
     private ?ISession $session;
     private ?ILockingProvider $lockingProvider;
+    private ?ProFormatPreviewService $proFormatPreviewService;
 
     public function __construct(
         string $appName,
@@ -31,13 +33,36 @@ class ScanApiController extends AbstractAPIController
         FileInfoService $fileInfoService,
         ScanStatusService $scanStatusService,
         ?ISession $session = null,
-        ?ILockingProvider $lockingProvider = null
+        ?ILockingProvider $lockingProvider = null,
+        ?ProFormatPreviewService $proFormatPreviewService = null
     ) {
         parent::__construct($appName, $request, $userSession, $logger);
         $this->fileInfoService = $fileInfoService;
         $this->scanStatusService = $scanStatusService;
         $this->session = $session;
         $this->lockingProvider = $lockingProvider;
+        $this->proFormatPreviewService = $proFormatPreviewService;
+    }
+
+    /**
+     * @NoAdminRequired
+     * @NoCSRFRequired
+     */
+    public function proPreview(): DataResponse
+    {
+        try {
+            $userId = $this->getUserId();
+            $preview = $this->proFormatPreviewService !== null
+                ? $this->proFormatPreviewService->getPreviewForUser($userId)
+                : ProFormatPreviewService::emptyPreview();
+
+            return new DataResponse([
+                'status' => 'success',
+                'proPreview' => $preview,
+            ]);
+        } catch (\Exception $e) {
+            return $this->handleException($e);
+        }
     }
 
     /**
@@ -101,10 +126,15 @@ class ScanApiController extends AbstractAPIController
 
             $this->fileInfoService->scanFiles($userId);
 
-            return new DataResponse([
+            $payload = [
                 'status' => 'success',
                 'scan' => $this->scanStatusService->getStatus($userId),
-            ]);
+            ];
+            if ($this->proFormatPreviewService !== null) {
+                $payload['proPreview'] = $this->proFormatPreviewService->getPreviewForUser($userId);
+            }
+
+            return new DataResponse($payload);
         } catch (\Exception $e) {
             $this->logger->error('Error running user duplicate scan', [
                 'app' => Application::ID,

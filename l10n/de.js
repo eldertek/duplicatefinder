@@ -689,6 +689,14 @@ OC.L10N.register(
     "{folder}: {size} reclaimable ({pct}%, {groups} groups)" : "{folder}: {size} freigebbar ({pct}%, {groups} Gruppen)",
     "{protectedCount} protected" : "{protectedCount} geschützt",
     "{reclaimableFormatted} reclaimable" : "{reclaimableFormatted} freigebbar",
-    "{totalCopies} copies ({redundantCopies} redundant)" : "{totalCopies} Kopien ({redundantCopies} redundant)"
+    "{totalCopies} copies ({redundantCopies} redundant)" : "{totalCopies} Kopien ({redundantCopies} redundant)",
+    "100% local server count" : "100 % lokale Server-Auswertung",
+    "Archives ({count}, {size})" : "Archive ({count}, {size})",
+    "Dismiss preview" : "Vorschau ausblenden",
+    "Documents & PDF ({count}, {size})" : "Dokumente & PDF ({count}, {size})",
+    "HEIC, RAW & bursts ({count}, {size})" : "HEIC, RAW & Serienbilder ({count}, {size})",
+    "Pro Format Preview" : "Pro-Format-Vorschau",
+    "Video & Audio ({count}, {size})" : "Video & Audio ({count}, {size})",
+    "{count} PDF/Office, HEIC/RAW, Video & Archive files ({size}) on your Nextcloud can be analyzed for near-duplicates with Duplicate Finder Pro." : "{count} PDF/Office-, HEIC/RAW-, Video- und Archivdateien ({size}) auf Ihrer Nextcloud können mit Duplicate Finder Pro auf ähnliche Duplikate analysiert werden."
 },
 "nplurals=2; plural=(n != 1);");

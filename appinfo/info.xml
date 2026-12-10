@@ -538,7 +538,7 @@
 * 💼 **Taustatöötlus** - Automatiseeritud taustatööd duplikaatide otsimiseks ja andmebaasi hoolduseks
 ]]></description>
 
-    <version>1.11.1</version>
+    <version>1.11.2</version>
     <licence>AGPL-3.0-or-later</licence>
     <author>André Théo LAURET</author>
 
@@ -552,7 +552,7 @@
 
     <category>tools</category>
 
-    <website>https://github.com/eldertek/duplicatefinder</website>
+    <website>https://eclipse-technology.eu/duplicatefinder-pro/</website>
     <discussion>https://github.com/eldertek/duplicatefinder/issues</discussion>
     <bugs>https://github.com/eldertek/duplicatefinder/issues</bugs>
     <repository>https://github.com/eldertek/duplicatefinder.git</repository>

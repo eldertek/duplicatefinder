@@ -76,6 +76,35 @@
 					</div>
 				</div>
 
+				<div
+					v-if="hasProPreview"
+					class="pro-upgrade-dialog__preview"
+					role="region"
+					:aria-label="t('duplicatefinder', 'Pro Format Preview')">
+					<div class="pro-upgrade-dialog__preview-header">
+						<span class="pro-upgrade-dialog__preview-title">
+							{{ t('duplicatefinder', 'Pro Format Preview') }}
+						</span>
+						<span class="pro-upgrade-dialog__preview-badge">
+							{{ t('duplicatefinder', '100% local server count') }}
+						</span>
+					</div>
+					<p class="pro-upgrade-dialog__preview-summary">
+						{{ t('duplicatefinder', '{count} PDF/Office, HEIC/RAW, Video & Archive files ({size}) on your Nextcloud can be analyzed for near-duplicates with Duplicate Finder Pro.', {
+							count: formattedTotalFiles,
+							size: formattedTotalBytes,
+						}) }}
+					</p>
+					<div v-if="activePackChips.length > 0" class="pro-upgrade-dialog__preview-packs">
+						<span
+							v-for="pack in activePackChips"
+							:key="pack.id"
+							class="pro-upgrade-dialog__preview-pack">
+							{{ pack.label }}
+						</span>
+					</div>
+				</div>
+
 				<ul class="pro-upgrade-dialog__features">
 					<li
 						v-for="feature in features"
@@ -148,7 +177,34 @@
 </template>
 
 <script>
-export const PRO_UPGRADE_URL = 'https://eclipse-technology.eu/duplicatefinder-pro/'
+export const PRO_UPGRADE_URL = 'https://eclipse-technology.eu/duplicatefinder-pro/?src=nc_app'
+
+function toPositiveInt(value) {
+	const num = Number(value)
+	return Number.isFinite(num) && num > 0 ? Math.floor(num) : 0
+}
+
+function formatPreviewBytes(bytes) {
+	const units = ['B', 'KB', 'MB', 'GB', 'TB']
+	const num = Number(bytes)
+	if (!Number.isFinite(num) || num <= 0) {
+		return '0 B'
+	}
+	if (num < 1024) {
+		return `${Math.round(num)} B`
+	}
+	let idx = Math.min(units.length - 1, Math.floor(Math.log(num) / Math.log(1024)))
+	let scaled = Math.round((num / Math.pow(1024, idx)) * 10) / 10
+	if (scaled >= 1024 && idx < units.length - 1) {
+		idx += 1
+		scaled = Math.round((num / Math.pow(1024, idx)) * 10) / 10
+	}
+	return `${scaled} ${units[idx]}`
+}
+
+function formatPreviewCount(count) {
+	return String(toPositiveInt(count)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+}
 
 export default {
 	name: 'ProUpgradeModal',
@@ -165,6 +221,10 @@ export default {
 			type: Boolean,
 			default: false,
 		},
+		proPreview: {
+			type: Object,
+			default: null,
+		},
 	},
 	data() {
 		return {
@@ -173,6 +233,72 @@ export default {
 		}
 	},
 	computed: {
+		normalizedProPreview() {
+			const raw = this.proPreview && typeof this.proPreview === 'object' ? this.proPreview : {}
+			const rawPacks = raw.packs && typeof raw.packs === 'object' ? raw.packs : {}
+			const readPack = key => {
+				const item = rawPacks[key] && typeof rawPacks[key] === 'object' ? rawPacks[key] : {}
+				return {
+					files: toPositiveInt(item.files),
+					bytes: toPositiveInt(item.bytes),
+				}
+			}
+			const packs = {
+				documents: readPack('documents'),
+				photos: readPack('photos'),
+				media: readPack('media'),
+				archives: readPack('archives'),
+			}
+			const sumFiles = packs.documents.files + packs.photos.files + packs.media.files + packs.archives.files
+			const sumBytes = packs.documents.bytes + packs.photos.bytes + packs.media.bytes + packs.archives.bytes
+			const explicitFiles = toPositiveInt(raw.totalFiles)
+			const explicitBytes = toPositiveInt(raw.totalBytes)
+			return {
+				totalFiles: explicitFiles > 0 ? explicitFiles : sumFiles,
+				totalBytes: explicitBytes > 0 ? explicitBytes : sumBytes,
+				packs,
+			}
+		},
+		hasProPreview() {
+			return this.normalizedProPreview.totalFiles > 0 && this.normalizedProPreview.totalBytes > 0
+		},
+		formattedTotalFiles() {
+			return formatPreviewCount(this.normalizedProPreview.totalFiles)
+		},
+		formattedTotalBytes() {
+			return formatPreviewBytes(this.normalizedProPreview.totalBytes)
+		},
+		activePackChips() {
+			const packs = this.normalizedProPreview.packs
+			const entries = [
+				{
+					id: 'documents',
+					data: packs.documents,
+					buildLabel: (count, size) => this.t('duplicatefinder', 'Documents & PDF ({count}, {size})', { count, size }),
+				},
+				{
+					id: 'photos',
+					data: packs.photos,
+					buildLabel: (count, size) => this.t('duplicatefinder', 'HEIC, RAW & bursts ({count}, {size})', { count, size }),
+				},
+				{
+					id: 'media',
+					data: packs.media,
+					buildLabel: (count, size) => this.t('duplicatefinder', 'Video & Audio ({count}, {size})', { count, size }),
+				},
+				{
+					id: 'archives',
+					data: packs.archives,
+					buildLabel: (count, size) => this.t('duplicatefinder', 'Archives ({count}, {size})', { count, size }),
+				},
+			]
+			return entries
+				.filter(entry => entry.data.files > 0 && entry.data.bytes > 0)
+				.map(entry => ({
+					id: entry.id,
+					label: entry.buildLabel(formatPreviewCount(entry.data.files), formatPreviewBytes(entry.data.bytes)),
+				}))
+		},
 		features() {
 			return [
 				{
@@ -437,6 +563,76 @@ export default {
 	font-size: var(--df-font-size-xs, 0.75rem);
 	line-height: 1.3;
 	color: var(--color-text-maxcontrast, #595959);
+}
+
+.pro-upgrade-dialog__preview {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding-block: 12px;
+	padding-inline: 14px;
+	border: 1px solid var(--color-border-dark, var(--color-border));
+	border-radius: var(--border-radius-large, 8px);
+	background-color: var(--color-background-hover);
+	box-sizing: border-box;
+}
+
+.pro-upgrade-dialog__preview-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.pro-upgrade-dialog__preview-title {
+	font-size: var(--df-font-size-base, 0.875rem);
+	font-weight: 700;
+	line-height: 1.3;
+	color: var(--color-main-text);
+}
+
+.pro-upgrade-dialog__preview-badge {
+	display: inline-flex;
+	align-items: center;
+	padding-block: 2px;
+	padding-inline: 8px;
+	border: 1px solid var(--color-border-dark, var(--color-border));
+	border-radius: 999px;
+	background-color: var(--color-main-background);
+	font-size: var(--df-font-size-xs, 0.75rem);
+	font-weight: 600;
+	line-height: 1.3;
+	color: var(--color-text-maxcontrast, #595959);
+}
+
+.pro-upgrade-dialog__preview-summary {
+	margin: 0;
+	font-size: var(--df-font-size-sm, 0.8125rem);
+	line-height: 1.45;
+	color: var(--color-main-text);
+	font-variant-numeric: tabular-nums;
+}
+
+.pro-upgrade-dialog__preview-packs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.pro-upgrade-dialog__preview-pack {
+	display: inline-flex;
+	align-items: center;
+	padding-block: 3px;
+	padding-inline: 8px;
+	border: 1px solid var(--color-border-dark, var(--color-border));
+	border-radius: var(--border-radius-large, 6px);
+	background-color: var(--color-main-background);
+	font-size: var(--df-font-size-xs, 0.75rem);
+	font-weight: 500;
+	line-height: 1.3;
+	color: var(--color-main-text);
+	font-variant-numeric: tabular-nums;
 }
 
 .pro-upgrade-dialog__features {

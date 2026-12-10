@@ -689,6 +689,14 @@ OC.L10N.register(
     "{folder}: {size} reclaimable ({pct}%, {groups} groups)" : "{folder} : {size} récupérable ({pct} %, {groups} groupes)",
     "{protectedCount} protected" : "{protectedCount} protégé(s)",
     "{reclaimableFormatted} reclaimable" : "{reclaimableFormatted} récupérable",
-    "{totalCopies} copies ({redundantCopies} redundant)" : "{totalCopies} copies ({redundantCopies} redondantes)"
+    "{totalCopies} copies ({redundantCopies} redundant)" : "{totalCopies} copies ({redundantCopies} redondantes)",
+    "100% local server count" : "Comptage serveur 100 % local",
+    "Archives ({count}, {size})" : "Archives ({count}, {size})",
+    "Dismiss preview" : "Masquer cet aperçu",
+    "Documents & PDF ({count}, {size})" : "Documents et PDF ({count}, {size})",
+    "HEIC, RAW & bursts ({count}, {size})" : "HEIC, RAW et rafales ({count}, {size})",
+    "Pro Format Preview" : "Aperçu des formats Pro",
+    "Video & Audio ({count}, {size})" : "Vidéo et Audio ({count}, {size})",
+    "{count} PDF/Office, HEIC/RAW, Video & Archive files ({size}) on your Nextcloud can be analyzed for near-duplicates with Duplicate Finder Pro." : "{count} fichiers PDF/Office, HEIC/RAW, Vidéo et Archives ({size}) sur votre Nextcloud peuvent être analysés pour détecter les quasi-doublons avec Duplicate Finder Pro."
 },
 "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

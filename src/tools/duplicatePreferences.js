@@ -465,3 +465,159 @@ export function shouldAutoOpenProModal({ hasDuplicates, proCompanionInstalled, p
 	const prefs = sanitizeProModalPreferences(preferences)
 	return !prefs.dismissed && !prefs.autoShown
 }
+
+export const PRO_UPGRADE_IN_APP_URL = 'https://eclipse-technology.eu/duplicatefinder-pro/?src=nc_app'
+export const PRO_PREVIEW_BANNER_STORAGE_KEY = 'duplicatefinder:pro-preview-banner'
+
+/**
+ * Compute per-user storage key for post-scan Pro format preview banner dismissal.
+ *
+ * @param {object} [options] - Optional configuration.
+ * @param {string} [options.storageKey] - Explicit storage key override.
+ * @return {string} Storage key string.
+ */
+export function getProPreviewBannerStorageKey(options = {}) {
+	if (options && typeof options.storageKey === 'string' && options.storageKey.trim().length > 0) {
+		return options.storageKey.trim()
+	}
+	const baseKey = getTriagePreferencesStorageKey()
+	if (baseKey.startsWith(`${TRIAGE_PREFERENCES_STORAGE_KEY}:`)) {
+		const uidSuffix = baseKey.slice(TRIAGE_PREFERENCES_STORAGE_KEY.length)
+		return `${PRO_PREVIEW_BANNER_STORAGE_KEY}${uidSuffix}`
+	}
+	return PRO_PREVIEW_BANNER_STORAGE_KEY
+}
+
+/**
+ * Load whether the discreet post-scan Pro format preview callout was dismissed by the user.
+ *
+ * @param {Storage|object|null|undefined} [storage] - Storage instance.
+ * @param {object} [options] - Optional storageKey override.
+ * @return {boolean} True when dismissed.
+ */
+export function loadProPreviewBannerDismissed(storage, options = {}) {
+	try {
+		const target = resolveStorage(storage)
+		if (!target || typeof target.getItem !== 'function') {
+			return false
+		}
+		const raw = target.getItem(getProPreviewBannerStorageKey(options))
+		if (typeof raw !== 'string' || raw.trim() === '') {
+			return false
+		}
+		const parsed = JSON.parse(raw)
+		return Boolean(parsed && parsed.dismissed)
+	} catch (error) {
+		return false
+	}
+}
+
+/**
+ * Persist whether the discreet post-scan Pro format preview callout was dismissed.
+ *
+ * @param {Storage|object|null|undefined} storage - Storage instance.
+ * @param {boolean} dismissed - Dismissed state.
+ * @param {object} [options] - Optional storageKey override.
+ * @return {boolean} True when persisted.
+ */
+export function saveProPreviewBannerDismissed(storage, dismissed, options = {}) {
+	try {
+		const target = resolveStorage(storage)
+		if (!target || typeof target.setItem !== 'function') {
+			return false
+		}
+		target.setItem(getProPreviewBannerStorageKey(options), JSON.stringify({
+			dismissed: Boolean(dismissed),
+		}))
+		return true
+	} catch (error) {
+		return false
+	}
+}
+
+/**
+ * Normalize a raw Pro format preview payload returned by GET /api/scan/pro-preview.
+ *
+ * @param {object|null|undefined} raw - Raw server preview payload.
+ * @return {{
+ *   totalFiles: number,
+ *   totalBytes: number,
+ *   packs: {
+ *     documents: { files: number, bytes: number },
+ *     photos: { files: number, bytes: number },
+ *     media: { files: number, bytes: number },
+ *     archives: { files: number, bytes: number }
+ *   }
+ * }}
+ */
+export function normalizeProFormatPreview(raw) {
+	const toNonNegInt = val => {
+		const num = Number(val)
+		return Number.isFinite(num) && num > 0 ? Math.floor(num) : 0
+	}
+	const rawPacks = raw && typeof raw === 'object' && raw.packs && typeof raw.packs === 'object'
+		? raw.packs
+		: {}
+	const normalizePack = key => {
+		const pack = rawPacks[key]
+		if (!pack || typeof pack !== 'object') {
+			return { files: 0, bytes: 0 }
+		}
+		return {
+			files: toNonNegInt(pack.files),
+			bytes: toNonNegInt(pack.bytes),
+		}
+	}
+	const packs = {
+		documents: normalizePack('documents'),
+		photos: normalizePack('photos'),
+		media: normalizePack('media'),
+		archives: normalizePack('archives'),
+	}
+	const computedFiles = packs.documents.files + packs.photos.files + packs.media.files + packs.archives.files
+	const computedBytes = packs.documents.bytes + packs.photos.bytes + packs.media.bytes + packs.archives.bytes
+	const explicitFiles = raw && typeof raw === 'object' ? toNonNegInt(raw.totalFiles) : 0
+	const explicitBytes = raw && typeof raw === 'object' ? toNonNegInt(raw.totalBytes) : 0
+
+	return {
+		totalFiles: explicitFiles > 0 ? explicitFiles : computedFiles,
+		totalBytes: explicitBytes > 0 ? explicitBytes : computedBytes,
+		packs,
+	}
+}
+
+/**
+ * Format a byte volume into a human-readable unit (B, KB, MB, GB, TB).
+ *
+ * @param {number} bytes - Byte count.
+ * @return {string} Formatted string such as '18.4 GB' or '420 MB'.
+ */
+export function formatProPreviewBytes(bytes) {
+	const units = ['B', 'KB', 'MB', 'GB', 'TB']
+	const num = Number(bytes)
+	if (!Number.isFinite(num) || num <= 0) {
+		return '0 B'
+	}
+	if (num < 1024) {
+		return `${Math.round(num)} B`
+	}
+	let idx = Math.min(units.length - 1, Math.floor(Math.log(num) / Math.log(1024)))
+	let scaled = Math.round((num / Math.pow(1024, idx)) * 10) / 10
+	if (scaled >= 1024 && idx < units.length - 1) {
+		idx += 1
+		scaled = Math.round((num / Math.pow(1024, idx)) * 10) / 10
+	}
+	return `${scaled} ${units[idx]}`
+}
+
+/**
+ * Format an integer count using thin space grouping without locale variance in tests.
+ *
+ * @param {number} count - File count.
+ * @return {string} Grouped integer string (e.g. '1 420', '85').
+ */
+export function formatProPreviewCount(count) {
+	const num = Number(count)
+	const safe = Number.isFinite(num) && num > 0 ? Math.floor(num) : 0
+	return String(safe).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+}

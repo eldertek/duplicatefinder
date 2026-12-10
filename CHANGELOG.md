@@ -1,3 +1,8 @@
+## 1.11.2 - 2026-12-10
+### Added
+- **Local post-scan Pro Format Preview counter** (`lib/Service/ProFormatPreviewService.php`, `lib/Controller/ScanApiController.php`, `appinfo/routes.php`, `src/components/ProUpgradeModal.vue`, `src/App.vue`, `src/tools/duplicatePreferences.js`): Computes a 100% local, privacy-preserving summary on the Nextcloud server (zero external network calls, zero telemetry, bounded 2,000-row primary-key windows) counting indexed user files and total byte volume across the four non-exact format packs supported by Duplicate Finder Pro v0.2 (Documents & PDF, HEIC/RAW & bursts, Video & Audio, and Archives). Displays the real server count in `ProUpgradeModal` and in a dismissible non-intrusive post-scan summary banner whenever `duplicatefinder_pro` is not installed.
+- **Complete 40-locale translations for Pro Format Preview**: Added native translations in French (`fr`), German (`de`, `de_DE`), and all 40 fallback dictionaries (`l10n-fallback/*.json`), and updated `appinfo/info.xml` `<website>` metadata in compliance with `info.xsd`.
+
 ## 1.11.1 - 2026-11-28
 ### Fixed
 - **Database migration index name length on Nextcloud 28-31 ([#252](https://github.com/eldertek/duplicatefinder/issues/252))**: Shortened the composite `(acknowledged, hash, type)` index name in `Version11019Date20261119000500` from `duplicatefinder_dups_ack_hash_type_idx` (38 chars) to `df_dups_ack_hash_type_idx` (25 chars) to comply with Nextcloud's 30-character identifier limit across MariaDB, MySQL, PostgreSQL, and SQLite, while keeping backwards compatibility for instances where the previous index already exists. Added a regression unit test verifying all migrations in `lib/Migration/` enforce the 30-character limit.

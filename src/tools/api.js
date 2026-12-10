@@ -399,6 +399,17 @@ export async function fetchScanStatus() {
 }
 
 /**
+ * Fetches the 100% local Dry-Run Pro format preview summary for the current user's indexed files.
+ * Performs zero external network requests.
+ * @returns {Promise<Object|null>} Normalized Pro preview object or null.
+ */
+export async function fetchProFormatPreview() {
+    const url = generateApiBaseUrl('/scan/pro-preview');
+    const response = await axios.get(url);
+    return response.data?.proPreview || null;
+}
+
+/**
  * Starts a duplicate scan for the current user's storage.
  * @returns {Promise<Object|null>} Final scan state object when the HTTP request finishes.
  */
