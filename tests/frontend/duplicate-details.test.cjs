@@ -132,6 +132,15 @@ test('a checkbox selects and unselects exactly one file', async () => {
 	assert.deepEqual(selectedPaths(vm), [])
 })
 
+test('copies without origin-folder protection have no Original badge', async () => {
+	const { vm } = mount(group({ withIds: true }))
+	await settle()
+
+	const statuses = rows(vm).map(row => row.querySelector('.file-status-badge').textContent.trim())
+	assert.deepEqual(statuses, ['Duplicate', 'Duplicate', 'Duplicate'])
+	assert.ok(deleteButtons(vm).every(Boolean))
+})
+
 test('a file that was unticked after "Select All" is not deleted by "Delete Selected"', async () => {
 	const { vm, calls } = mount(group({ withIds: false }))
 

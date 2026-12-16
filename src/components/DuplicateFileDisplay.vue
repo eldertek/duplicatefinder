@@ -127,7 +127,7 @@
     </div>
 
     <div class="file-status-column">
-      <span v-if="isOriginal" class="file-status-badge is-original">
+      <span v-if="file.isInOriginFolder" class="file-status-badge is-original">
         {{ t('duplicatefinder', 'Original') }}
       </span>
       <span v-else class="file-status-badge is-duplicate">
@@ -218,7 +218,6 @@ export default {
   props: {
     file: Object,
     index: Number,
-    isOriginal: Boolean,
     duplicateAcknowledged: {
       type: Boolean,
       required: true
