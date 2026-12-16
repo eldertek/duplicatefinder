@@ -70,6 +70,7 @@ export default {
                     
                     await saveOriginFolders([path])
                     await this.loadFolders()
+                    this.$emit('origin-folders-changed')
                     
                     showSuccess(t('duplicatefinder', 'Folder added to origin folders'))
                 }
@@ -93,6 +94,7 @@ export default {
                 if (index !== -1) {
                     this.originFolders.splice(index, 1)
                 }
+                this.$emit('origin-folders-changed')
                 
                 showSuccess(t('duplicatefinder', 'Folder {folder} removed from origin folders', { folder: folder.path }))
             } catch (error) {
@@ -159,4 +161,4 @@ export default {
 .add-folder {
     margin-top: 20px;
 }
-</style> 
+</style>

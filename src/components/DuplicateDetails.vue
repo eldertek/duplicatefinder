@@ -390,6 +390,7 @@
               <DuplicateFileDisplay
                 :file="file"
                 :index="index"
+                :is-original="file.isInOriginFolder || (index === 0 && !hasProtectedFiles)"
                 :duplicate-acknowledged="duplicate.acknowledged"
                 :has-other-folders="hasFilesInOtherFolders(file)"
                 :metadata-badges="fileMetadataBadges[index] || null"
@@ -560,6 +561,9 @@ export default {
         { id: 'newest', label: t('duplicatefinder', 'Keep newest') },
         { id: 'shortest_path', label: t('duplicatefinder', 'Keep shortest path') },
       ];
+    },
+    hasProtectedFiles() {
+      return this.duplicate.files.some(file => file.isInOriginFolder);
     },
     selectableFiles() {
       if (!this.duplicate || !Array.isArray(this.duplicate.files)) {
