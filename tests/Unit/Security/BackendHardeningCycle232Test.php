@@ -243,7 +243,7 @@ class BackendHardeningCycle232Test extends TestCase
         $fileInfoService->method('enrich')->willReturnArgument(0);
 
         // OriginFolderService must receive 'qa-bot' on first call and null on second call,
-        // and must only be queried for qa-bot's own path (not sentinel's /Photos)
+        // and must resolve foreign files by node ID rather than checking the owner's path
         $originFolderService->expects($this->exactly(2))
             ->method('setUserId')
             ->withConsecutive(['qa-bot'], [null]);
@@ -252,6 +252,10 @@ class BackendHardeningCycle232Test extends TestCase
             ->method('isPathProtected')
             ->with('/Photos/a.jpg')
             ->willReturn(['isProtected' => true]);
+        $originFolderService->expects($this->once())
+            ->method('isMountedFileProtected')
+            ->with(202)
+            ->willReturn(true);
 
         // LivePhotoStatusService must only be called for qa-bot, never leaked into the user=null call
         $livePhotoStatusService->expects($this->once())
@@ -270,7 +274,7 @@ class BackendHardeningCycle232Test extends TestCase
         $userResult = $service->findAll('all', 'qa-bot', 1, 20, true);
         $this->assertCount(1, $userResult['entities']);
         $this->assertTrue($ownFile->getIsInOriginFolder());
-        $this->assertFalse($foreignFile->getIsInOriginFolder());
+        $this->assertTrue($foreignFile->getIsInOriginFolder());
 
         $adminResult = $service->findAll('all', null, 1, 0, true);
         $this->assertCount(1, $adminResult['entities']);

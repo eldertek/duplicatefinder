@@ -9,6 +9,7 @@ use OCA\DuplicateFinder\Service\OriginFolderService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\Node;
 use OCP\Files\NotFoundException;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -129,6 +130,33 @@ class OriginFolderServiceTest extends TestCase
 
         $this->expectException(DoesNotExistException::class);
         $this->service->delete(5);
+    }
+
+    public function testMountedFileUsesTheUsersMountPaths(): void
+    {
+        $origin = new OriginFolder();
+        $origin->setFolderPath('/Photos/Originals');
+        $this->mapper->expects($this->once())->method('findAll')->with($this->userId)->willReturn([$origin]);
+
+        $userFolder = $this->createMock(Folder::class);
+        $this->rootFolder->method('getUserFolder')->with($this->userId)->willReturn($userFolder);
+        $protected = $this->createMock(Node::class);
+        $protected->method('getPath')->willReturn('/testuser/files/Photos/Originals/image.jpg');
+        $unprotected = $this->createMock(Node::class);
+        $unprotected->method('getPath')->willReturn('/testuser/files/Photos/OriginalsCopy/image.jpg');
+        $userFolder->method('getRelativePath')->willReturnMap([
+            ['/testuser/files/Photos/Originals/image.jpg', '/Photos/Originals/image.jpg'],
+            ['/testuser/files/Photos/OriginalsCopy/image.jpg', '/Photos/OriginalsCopy/image.jpg'],
+        ]);
+        $userFolder->method('getById')->willReturnMap([
+            [123, [$unprotected, $protected]],
+            [124, [$unprotected]],
+            [125, []],
+        ]);
+
+        $this->assertTrue($this->service->isMountedFileProtected(123));
+        $this->assertFalse($this->service->isMountedFileProtected(124));
+        $this->assertFalse($this->service->isMountedFileProtected(125));
     }
 
     public function testMissingUserContextThrowsRuntimeException(): void

@@ -128,9 +128,6 @@
 
     <div class="file-status-column">
       <span v-if="file.isInOriginFolder" class="file-status-badge is-protected">
-        {{ t('duplicatefinder', 'Protected') }}
-      </span>
-      <span v-else-if="index === 0" class="file-status-badge is-original">
         {{ t('duplicatefinder', 'Original') }}
       </span>
       <span v-else class="file-status-badge is-duplicate">
@@ -644,10 +641,6 @@ export default {
   font-size: 0.84rem;
   font-weight: 600;
   line-height: 1.2;
-}
-
-.file-status-badge.is-original {
-  color: #4caf50;
 }
 
 .file-status-badge.is-duplicate {

@@ -93,7 +93,9 @@ class FileDuplicateService
                 $isForeignUserTree = preg_match('#^/([^/]+)/files/#', $rawPath, $pathMatches) === 1
                     && $pathMatches[1] !== $this->currentUserId;
                 if ($isForeignUserTree) {
-                    $files[$key]->setIsInOriginFolder(false);
+                    $files[$key]->setIsInOriginFolder(
+                        $this->originFolderService->isMountedFileProtected((int)$files[$key]->getNodeId())
+                    );
                 } else {
                     $normalizedPath = preg_replace('#^/[^/]+/files/#', '/', $rawPath);
                     $protectionInfo = $this->originFolderService->isPathProtected($normalizedPath);
