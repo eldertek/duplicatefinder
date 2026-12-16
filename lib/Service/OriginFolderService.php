@@ -147,12 +147,7 @@ class OriginFolderService
             ];
         }
 
-        if (!isset($this->originFoldersCache[$this->userId])) {
-            $this->originFoldersCache[$this->userId] = $this->findAll();
-        }
-        $originFolders = $this->originFoldersCache[$this->userId];
-
-        foreach ($originFolders as $folder) {
+        foreach ($this->getCachedOriginFolders() as $folder) {
             $normalizedOrigin = $this->normalizePath((string)$folder->getFolderPath(), false);
             if ($normalizedOrigin === null) {
                 continue;
@@ -171,6 +166,38 @@ class OriginFolderService
             'isProtected' => false,
             'protectingFolder' => null,
         ];
+    }
+
+    /**
+     * Check the paths under which Nextcloud mounts a shared file for this user.
+     * @param int $nodeId Nextcloud file ID, e.g. 123
+     * @return bool Whether a visible path is in a protected origin folder
+     */
+    public function isMountedFileProtected(int $nodeId): bool
+    {
+        $this->validateUserContext();
+        if ($this->getCachedOriginFolders() === []) {
+            return false;
+        }
+
+        $userFolder = $this->rootFolder->getUserFolder($this->userId);
+        foreach ($userFolder->getById($nodeId) as $node) {
+            $path = $userFolder->getRelativePath($node->getPath());
+            if ($path !== null && $this->isPathProtected($path)['isProtected']) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Reuse the current user's origin folders within the request.
+     * @return OriginFolder[]
+     */
+    private function getCachedOriginFolders(): array
+    {
+        return $this->originFoldersCache[$this->userId] ??= $this->findAll();
     }
 
     public function resetCache(): void

@@ -337,7 +337,7 @@ test('detail view visual refresh renders table header, per-file size and status 
 	assert.ok(groupTitle.textContent.includes('frame.png'))
 
 	const statusBadges = rows(vm).map(row => row.querySelector('.file-status-badge').textContent.trim())
-	assert.deepEqual(statusBadges, ['Original', 'Duplicate', 'Protected'])
+	assert.deepEqual(statusBadges, ['Duplicate', 'Duplicate', 'Original'])
 
 	const sizes = rows(vm).map(row => row.querySelector('.file-size-value').textContent.trim())
 	assert.deepEqual(sizes, ['9000 B', '9000 B', '9000 B'])

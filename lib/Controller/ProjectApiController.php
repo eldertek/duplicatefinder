@@ -240,6 +240,7 @@ class ProjectApiController extends Controller
             ]);
 
             // Enrich the duplicates with file information
+            $this->fileDuplicateService->setCurrentUserId($this->getUserId());
             $duplicates = $result['entities'];
             $enrichedDuplicates = [];
 
