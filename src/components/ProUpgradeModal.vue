@@ -2,6 +2,7 @@
 	<dialog
 		ref="proDialog"
 		class="pro-upgrade-dialog"
+		:class="{ 'pilot-dialog': pilot }"
 		:aria-modal="open ? 'true' : null"
 		:aria-hidden="open ? null : 'true'"
 		aria-labelledby="pro-upgrade-dialog-title"
@@ -9,7 +10,51 @@
 		@cancel.prevent="handleClose"
 		@close="handleNativeClose"
 		@click="handleBackdropClick">
-		<div class="pro-upgrade-dialog__surface">
+		<div v-if="pilot" class="pilot">
+			<header class="pilot-head">
+				<button type="button" class="pro-upgrade-dialog__close" :aria-label="pilot.close" @click="handleClose">
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+						<path d="M6 6l12 12M6 18 18 6" />
+					</svg>
+				</button>
+				<img v-if="pilot.illustration" :src="pilot.illustration" alt="">
+				<div class="pilot-label">{{ pilot.label }} <span>{{ pilot.free }}</span></div>
+				<h2 id="pro-upgrade-dialog-title">{{ pilot.title }}</h2>
+			</header>
+			<div class="pilot-body">
+				<p id="pro-upgrade-dialog-subtitle">{{ pilot.lead }}</p>
+				<p>{{ pilot.intro }}</p>
+				<h3>{{ pilot.offer }}</h3>
+				<ul>
+					<li v-for="benefit in pilot.benefits" :key="benefit">
+						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+							<path d="m6 12 4 4 8-8" />
+						</svg>
+						{{ benefit }}
+					</li>
+				</ul>
+				<p class="pilot-feedback">{{ pilot.feedback }}</p>
+				<div class="pilot-actions">
+					<a class="pilot-apply" :href="pilot.whatsAppUrl" target="_blank" rel="noopener noreferrer" @click="handleOpenLink">
+						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+							<path d="M4.2 17.4A9.8 9.8 0 1 1 8 21l-5.8 1.2z M8 7c-2 2 3 10 8 10 1.3 0 2-1.6 2-2l-3.1-1.5-1.3 1.2a10 10 0 0 1-4-4L11 9.3 9.6 6.5 8 7z" />
+						</svg>
+						{{ pilot.cta }}
+					</a>
+					<a :href="pilot.proUrl" target="_blank" rel="noopener noreferrer" @click="handleOpenLink">
+						{{ pilot.more }} <span aria-hidden="true">&#8599;</span>
+					</a>
+				</div>
+			</div>
+			<footer class="pilot-foot">
+				<label>
+					<input v-model="dontShowAgain" type="checkbox">
+					{{ pilot.hide }}
+				</label>
+				<button type="button" @click="handleClose">{{ pilot.stay }}</button>
+			</footer>
+		</div>
+		<div v-else class="pro-upgrade-dialog__surface">
 			<header class="pro-upgrade-dialog__header">
 				<div class="pro-upgrade-dialog__heading">
 					<div class="pro-upgrade-dialog__title-row">
@@ -209,6 +254,10 @@ function formatPreviewCount(count) {
 export default {
 	name: 'ProUpgradeModal',
 	props: {
+		pilot: {
+			type: Object,
+			default: null,
+		},
 		open: {
 			type: Boolean,
 			default: false,
@@ -838,5 +887,71 @@ export default {
 	.pro-upgrade-dialog__primary-btn {
 		inline-size: 100%;
 	}
+}
+</style>
+
+<style scoped>
+dialog.pilot-dialog {
+	--ink: var(--color-main-text, #152b40);
+	--muted: var(--color-text-maxcontrast, #425668);
+	--paper: var(--color-main-background, #fff);
+	--accent: var(--color-primary-element, #006ba6);
+	--link: var(--color-primary-element-text-dark, #00679e);
+	--tint: var(--color-primary-element-light, #edf7ff);
+	max-inline-size: min(654px, calc(100vw - 20px));
+	max-block-size: calc(100dvh - 20px);
+	overflow: auto;
+	overscroll-behavior: contain;
+	border-radius: 20px;
+	box-shadow: 0 26px 90px #001c3d47;
+	background: var(--paper);
+}
+dialog.pilot-dialog::backdrop { background: #09223e70; backdrop-filter: blur(2px); }
+.pilot { color: var(--ink); font-size: 15.5px; line-height: 1.44; }
+.pilot-head { position: relative; padding: 27px 30px 25px; background: linear-gradient(112deg, var(--tint), color-mix(in srgb, var(--tint), var(--accent) 8%)); }
+.pilot-head .pro-upgrade-dialog__close { position: absolute; top: 8px; inset-inline-end: 8px; z-index: 1; }
+.pilot-head img { position: absolute; inset-inline-end: 26px; width: 25%; top: 50%; transform: translateY(-46%); }
+.pilot-label { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; text-transform: uppercase; letter-spacing: .085em; font-weight: 750; font-size: 12px; color: var(--link); }
+.pilot-label span, .pilot li svg { border-radius: 22px; background: #e0f7ed; color: #00694a; }
+.pilot-label span { padding: 3px 10px; text-transform: none; letter-spacing: 0; }
+.pilot h2 { font-size: 27px; font-weight: 800; letter-spacing: -.032em; line-height: 1.13; text-wrap: balance; margin: 11px 0 0; max-width: 70%; }
+.pilot-body { padding: 22px 30px 18px; }
+.pilot p { margin: 0; color: var(--muted); text-wrap: pretty; }
+.pilot p:first-child { font-size: 16px; font-weight: 650; color: var(--ink); margin-bottom: 6px; }
+.pilot h3 { font-size: 16px; font-weight: 750; margin: 18px 0 9px; }
+.pilot ul { display: grid; gap: 7px; padding: 0; margin: 0 0 14px; list-style: none; }
+.pilot li { display: flex; align-items: flex-start; gap: 9px; }
+.pilot svg { flex: none; }
+.pilot-feedback { font-size: 14.5px; }
+.pilot-actions, .pilot-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.pilot-actions { margin-top: 21px; }
+.pilot-actions a, .pilot-foot button, .pilot-foot label { display: inline-flex; gap: 8px; align-items: center; justify-content: center; min-height: 40px; margin: 0; cursor: pointer; }
+.pilot-actions a { box-sizing: border-box; border-radius: 22px; color: var(--link); font-size: 14px; font-weight: 650; padding: 8px 15px; }
+.pilot-actions .pilot-apply { color: var(--color-primary-element-text, white); background: var(--accent); min-height: 44px; padding: 11px 20px; font-size: 15px; font-weight: 700; }
+.pilot-actions a:hover { text-decoration: underline; }
+.pilot-foot { justify-content: space-between; padding: 12px 30px; border-top: 1px solid var(--color-border, #dbe5ed); background: var(--color-background-hover, #f4f7fa); color: var(--muted); font-size: 13.5px; }
+.pilot-foot input { margin: 0; width: 17px; height: 17px; accent-color: var(--accent); }
+.pilot-foot button { color: var(--ink); background: var(--paper); border: 1px solid var(--color-border, #dbe5ed); border-radius: 22px; padding: 8px 15px; font-size: inherit; }
+@media (max-height: 740px) and (min-width: 661px) {
+	.pilot-head { padding-block: 17px; }
+	.pilot h2 { font-size: 24px; }
+	.pilot-body { padding-block: 15px; font-size: 14.5px; }
+	.pilot-actions { margin-top: 12px; }
+	.pilot-foot { padding-block: 7px; }
+}
+@media (max-width: 660px) {
+	.pilot-head { padding: 14px 18px; }
+	.pilot-head img { display: none; }
+	.pilot-label { font-size: 10px; gap: 6px; padding-inline-end: 24px; }
+	.pilot h2 { font-size: 22px; margin-top: 8px; max-width: none; }
+	.pilot-body { padding: 13px 18px 8px; font-size: 14.5px; line-height: 1.37; }
+	.pilot p:first-child, .pilot h3 { font-size: 15px; }
+	.pilot h3 { margin: 10px 0 7px; }
+	.pilot ul { gap: 5px; margin-bottom: 10px; }
+	.pilot-feedback { font-size: 14px; }
+	.pilot-actions, .pilot-foot { flex-direction: column; gap: 0; }
+	.pilot-actions { margin-top: 12px; }
+	.pilot-actions a, .pilot-foot button { font-size: 14px; width: 100%; padding-inline: 8px; white-space: normal; }
+	.pilot-foot { padding: 4px 18px 10px; font-size: 13px; }
 }
 </style>

@@ -1,3 +1,9 @@
+## 1.11.3 - 2026-12-24
+### Changed
+- Invite administrators and service providers to try Pro during the pilot with no purchase obligation. The invitation has a separate per-user preference and is hidden when Pro is installed.
+- The pilot link opens a prefilled WhatsApp draft in French, English or German only on request. No server, account, file or scan data is included.
+- The local Pro format count remains available on demand through the Help menu.
+
 ## 1.11.2 - 2026-12-10
 ### Added
 - **Local post-scan Pro Format Preview counter** (`lib/Service/ProFormatPreviewService.php`, `lib/Controller/ScanApiController.php`, `appinfo/routes.php`, `src/components/ProUpgradeModal.vue`, `src/App.vue`, `src/tools/duplicatePreferences.js`): Computes a 100% local, privacy-preserving summary on the Nextcloud server (zero external network calls, zero telemetry, bounded 2,000-row primary-key windows) counting indexed user files and total byte volume across the four non-exact format packs supported by Duplicate Finder Pro v0.2 (Documents & PDF, HEIC/RAW & bursts, Video & Audio, and Archives). Displays the real server count in `ProUpgradeModal` and in a dismissible non-intrusive post-scan summary banner whenever `duplicatefinder_pro` is not installed.

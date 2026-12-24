@@ -511,6 +511,50 @@ describe('Duplicate Finder Pro modal and Swiss-army knife features', () => {
 		vm.$destroy()
 	})
 
+	test('The pilot has its own one-shot, user-specific preference independent of the old offer', async () => {
+		window.OC.currentUser = 'qa-user'
+		const oldKey = 'duplicatefinder:pro-modal-preferences:qa-user'
+		const old = JSON.stringify({ dismissed: true, autoShown: true })
+		window.localStorage.setItem(oldKey, old)
+		const App = createAppHarness({ unacknowledged: sampleDuplicates() })
+		const vm = new Vue(App).$mount()
+		await settle()
+		assert.equal(vm.maybeAutoOpenProModal(), true)
+		await settle()
+		assert.equal(vm.$el.querySelectorAll('dialog[open]').length, 1)
+		assert.equal(vm.$el.querySelectorAll('.pilot li').length, 4)
+		assert.equal(vm.$el.querySelector('.pro-upgrade-dialog__surface'), null)
+		assert.equal(vm.$el.querySelector('.pilot-foot input').checked, false)
+		vm.$el.querySelector('.pilot-foot button').click()
+		await settle()
+		assert.equal(window.localStorage.getItem(oldKey), old)
+		assert.equal(vm.maybeAutoOpenProModal(), false)
+		vm.$destroy()
+		const same = new Vue(App).$mount()
+		await settle()
+		assert.equal(same.maybeAutoOpenProModal(), false)
+		same.$destroy()
+		window.OC.currentUser = 'other-user'
+		const other = new Vue(App).$mount()
+		await settle()
+		assert.equal(other.maybeAutoOpenProModal(), true)
+		other.$destroy()
+	})
+
+	test('Pilot links use only localized public copy and retain nc_app attribution on the site', () => {
+		const { getPilotCampaign } = loadModule('src/tools/pilotCampaign.js', { '@nextcloud/router': { generateFilePath: (...parts) => '/' + parts.join('/') } })
+		for (const [locale, page, greeting] of [['fr-FR', 'fr.html', 'Bonjour'], ['de_DE', 'de.html', 'Hallo'], ['en', '', 'Hi'], ['es', '', 'Hi']]) {
+			document.documentElement.lang = locale
+			const pilot = getPilotCampaign()
+			const url = new URL(pilot.whatsAppUrl)
+			assert.equal(url.origin + url.pathname, 'https://wa.me/33765155839')
+			assert.deepEqual([...url.searchParams], [['text', pilot.message]])
+			assert.ok(pilot.message.startsWith(greeting))
+			assert.equal(pilot.proUrl, 'https://eclipse-technology.eu/duplicatefinder-pro/' + page + '?src=nc_app')
+		}
+		document.documentElement.lang = ''
+	})
+
 	test('App auto-shows Pro modal once when duplicates exist, persists dismissal, allows manual reopen, and hides when Pro companion is installed', async () => {
 		const App = createAppHarness({ unacknowledged: sampleDuplicates() })
 		const vm = new Vue(App).$mount()
@@ -577,7 +621,7 @@ describe('Duplicate Finder Pro modal and Swiss-army knife features', () => {
 		vmPro.$destroy()
 	})
 
-	test('ProUpgradeModal and App post-scan banner render real local Pro Format Preview counts with ?src=nc_app UTM', async () => {
+	test('Local counts remain available in Pro details and the post-scan banner opens the pilot locally', async () => {
 		const ProUpgradeModal = loadComponent('src/components/ProUpgradeModal.vue')
 		const samplePreview = {
 			totalFiles: 1420,
@@ -668,15 +712,19 @@ describe('Duplicate Finder Pro modal and Swiss-army knife features', () => {
 		await settle()
 
 		const banner = appVm.$el.querySelector('.pro-format-preview-banner')
-		assert.ok(banner, 'discreet post-scan Pro preview banner renders when volume > 0 and Pro is not installed')
-		assert.ok(banner.textContent.includes('1 420'))
-		assert.ok(banner.textContent.includes('18.4 GB'))
-		const bannerLink = banner.querySelector('a.pro-format-preview-banner__link')
-		assert.ok(bannerLink)
-		assert.equal(bannerLink.getAttribute('href'), 'https://eclipse-technology.eu/duplicatefinder-pro/?src=nc_app')
+		assert.ok(banner)
+		assert.ok(banner.textContent.includes('Become a pilot partner'))
+		assert.equal(banner.querySelector('a'), null)
+		banner.querySelector('.pro-format-preview-banner__link').click()
+		await settle()
+		assert.equal(appVm.proModalOpen, true)
+		assert.ok(appVm.$el.querySelector('.pilot-apply'))
+		assert.equal(appVm.$el.querySelector('.pro-format-preview-banner'), null)
+		appVm.closeProUpgradeModal()
+		await settle()
 
 		// Dismiss button hides banner and persists per user across mounts
-		banner.querySelector('.pro-format-preview-banner__dismiss').click()
+		appVm.$el.querySelector('.pro-format-preview-banner__dismiss').click()
 		await settle()
 		assert.equal(appVm.$el.querySelector('.pro-format-preview-banner'), null)
 		appVm.$destroy()

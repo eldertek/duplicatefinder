@@ -60,6 +60,9 @@ function loadModule(relativePath, imports = {}) {
  * Load a single file component of the project as Vue component options, imports replaced by `imports`.
  */
 function loadComponent(relativePath, imports = {}) {
+	if (relativePath === 'src/App.vue') {
+		imports = { './tools/pilotCampaign': loadModule('src/tools/pilotCampaign.js', { '@nextcloud/router': { generateFilePath: (...parts) => '/' + parts.join('/') } }), ...imports }
+	}
 	const source = parseComponent(readFileSync(resolve(root, relativePath), 'utf8'))
 	const module = { exports: {} }
 	new Function('require', 'module', 'exports', toCommonJs(source.script.content))(name => {

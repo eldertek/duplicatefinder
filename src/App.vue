@@ -25,7 +25,7 @@
 					@open-projects="settingsOpen = true"
 					@view-project="viewProject"
 					@show-help="showHelp"
-					@show-pro-modal="openProUpgradeModal"
+					@show-pro-modal="openProUpgradeModal(true)"
 					@query-options-changed="handleQueryOptionsChanged"
 					@load-more-start="onLoadMoreStart"
 					@update-acknowledged-duplicates="updateAcknowledgedDuplicates"
@@ -138,9 +138,9 @@
 							v-if="activeView === 'details' && !proCompanionInstalled"
 							type="button"
 							class="topbar-pro-button"
-							:title="t('duplicatefinder', 'Explore Duplicate Finder Pro')"
-							:aria-label="t('duplicatefinder', 'Duplicate Finder Pro')"
-							@click="openProUpgradeModal">
+							:title="pilot.label"
+							:aria-label="pilot.label"
+							@click="openProUpgradeModal()">
 							<svg
 								xmlns="http://www.w3.org/2000/svg"
 								width="16"
@@ -156,7 +156,7 @@
 								<polyline points="2 17 12 22 22 17"></polyline>
 								<polyline points="2 12 12 17 22 12"></polyline>
 							</svg>
-							<span>{{ t('duplicatefinder', 'Pro') }}</span>
+							<span>{{ pilot.label }}</span>
 						</button>
 						<button
 							v-if="activeView !== 'bulk-delete'"
@@ -225,46 +225,21 @@
 					v-else-if="showPostScanProPreviewBanner"
 					class="pro-format-preview-banner"
 					role="region"
-					:aria-label="t('duplicatefinder', 'Pro Format Preview')">
+					:aria-label="pilot.label">
+					<img v-if="pilot.illustration" :src="pilot.illustration" width="84" height="61" alt="">
 					<div class="pro-format-preview-banner__copy">
-						<span class="pro-format-preview-banner__title">
-							{{ t('duplicatefinder', 'Pro Format Preview') }}
-						</span>
-						<span class="pro-format-preview-banner__text">
-							{{ t('duplicatefinder', '{count} PDF/Office, HEIC/RAW, Video & Archive files ({size}) on your Nextcloud can be analyzed for near-duplicates with Duplicate Finder Pro.', {
-								count: formattedProPreviewTotalFiles,
-								size: formattedProPreviewTotalSize,
-							}) }}
-						</span>
+						<span class="pro-format-preview-banner__title">{{ pilot.banner }}</span>
+						<span class="pro-format-preview-banner__text">{{ pilot.short }}</span>
 					</div>
 					<div class="pro-format-preview-banner__actions">
-						<a
-							class="pro-format-preview-banner__link"
-							:href="proUpgradeUrl"
-							target="_blank"
-							rel="noopener noreferrer">
-							<span>{{ t('duplicatefinder', 'Explore Duplicate Finder Pro') }}</span>
-							<svg
-								xmlns="http://www.w3.org/2000/svg"
-								width="13"
-								height="13"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								aria-hidden="true">
-								<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-								<polyline points="15 3 21 3 21 9" />
-								<line x1="10" y1="14" x2="21" y2="3" />
-							</svg>
-						</a>
+						<button type="button" class="pro-format-preview-banner__link" @click="openProUpgradeModal()">
+							{{ pilot.details }}
+						</button>
 						<button
 							type="button"
 							class="pro-format-preview-banner__dismiss"
-							:title="t('duplicatefinder', 'Dismiss preview')"
-							:aria-label="t('duplicatefinder', 'Dismiss preview')"
+							:title="pilot.close"
+							:aria-label="pilot.close"
 							@click="dismissProPreviewBanner">
 							<svg
 								xmlns="http://www.w3.org/2000/svg"
@@ -722,10 +697,11 @@
 			<ProUpgradeModal
 				v-if="!proCompanionInstalled"
 				:open="proModalOpen"
-				:initial-dont-show-again="proModalDismissed"
+				:initial-dont-show-again="showCommercialDetails ? commercialDismissed : proModalDismissed"
+				:pilot="showCommercialDetails ? null : pilot"
 				:pro-preview="proFormatPreview"
 				@close="closeProUpgradeModal"
-				@open-pro-link="handleProLinkOpened" />
+				@open-pro-link="rememberModalChoice" />
 		</template>
 	</NcContent>
 </template>
@@ -744,17 +720,13 @@ import OnboardingGuide from './components/help/OnboardingGuide.vue';
 import UsageExamples from './components/help/UsageExamples.vue';
 import FAQ from './components/help/FAQ.vue';
 import ProUpgradeModal from './components/ProUpgradeModal.vue';
+import { getPilotCampaign } from './tools/pilotCampaign';
 import * as api from '@/tools/api';
 import {
-	PRO_UPGRADE_IN_APP_URL,
-	formatProPreviewBytes,
-	formatProPreviewCount,
+	getProModalPreferencesStorageKey,
 	isProCompanionInstalled,
 	loadProModalPreferences,
-	loadProPreviewBannerDismissed,
-	normalizeProFormatPreview,
 	saveProModalPreferences,
-	saveProPreviewBannerDismissed,
 	shouldAutoOpenProModal,
 } from '@/tools/duplicatePreferences';
 import {
@@ -894,9 +866,10 @@ export default {
 			proModalAutoShown: false,
 			proModalAutoOpenTimer: null,
 			proModalAutoOpenDelayMs: 900,
-			proUpgradeUrl: PRO_UPGRADE_IN_APP_URL || 'https://eclipse-technology.eu/duplicatefinder-pro/?src=nc_app',
+			pilot: getPilotCampaign(),
+			showCommercialDetails: false,
+			commercialDismissed: false,
 			proFormatPreview: null,
-			proPreviewBannerDismissed: false,
 			scanCompletedInSession: false,
 		};
 	},
@@ -924,38 +897,13 @@ export default {
 		isScanRunning() {
 			return Boolean(this.scanStatus && this.scanStatus.running)
 		},
-		normalizedProPreview() {
-			return typeof normalizeProFormatPreview === 'function'
-				? normalizeProFormatPreview(this.proFormatPreview)
-				: { totalFiles: 0, totalBytes: 0, packs: {} }
-		},
-		hasProFormatPreview() {
-			return this.normalizedProPreview.totalFiles > 0 && this.normalizedProPreview.totalBytes > 0
-		},
 		showPostScanProPreviewBanner() {
-			const hasCompletedScan = Boolean(
-				this.scanCompletedInSession
-				|| Number(this.scanStatus?.completedSeq) > 0
-				|| this.hasProFormatPreview
-			)
-			return Boolean(
-				this.activeView === 'details'
+			return this.activeView === 'details'
 				&& !this.isScanRunning
 				&& !this.proCompanionInstalled
-				&& !this.proPreviewBannerDismissed
-				&& hasCompletedScan
-				&& this.hasProFormatPreview
-			)
-		},
-		formattedProPreviewTotalFiles() {
-			return typeof formatProPreviewCount === 'function'
-				? formatProPreviewCount(this.normalizedProPreview.totalFiles)
-				: String(this.normalizedProPreview.totalFiles)
-		},
-		formattedProPreviewTotalSize() {
-			return typeof formatProPreviewBytes === 'function'
-				? formatProPreviewBytes(this.normalizedProPreview.totalBytes)
-				: `${this.normalizedProPreview.totalBytes} B`
+				&& !this.proModalOpen
+				&& !this.proModalDismissed
+				&& (this.scanCompletedInSession || Number(this.scanStatus?.completedSeq) > 0 || this.hasDuplicates)
 		},
 		formattedEta() {
 			return this.isScanRunning ? formatScanEta(this.scanStatus.etaSeconds) : ''
@@ -1680,15 +1628,11 @@ export default {
 				const statusPromise = typeof fetchScanStatus === 'function'
 					? fetchScanStatus().catch(() => null)
 					: Promise.resolve(null)
-				const previewPromise = (!this.proCompanionInstalled && typeof api.fetchProFormatPreview === 'function')
-					? api.fetchProFormatPreview().catch(() => null)
-					: Promise.resolve(null)
-				const [acknowledgedResponse, unacknowledgedResponse, projectsResponse, initialScanStatus, initialProPreview] = await Promise.all([
+				const [acknowledgedResponse, unacknowledgedResponse, projectsResponse, initialScanStatus] = await Promise.all([
 					fetchDuplicates('acknowledged', 50, 1, queryOptions),
 					fetchDuplicates('unacknowledged', 50, 1, queryOptions),
 					fetchProjects(),
 					statusPromise,
-					previewPromise,
 				])
 
 				this.acknowledgedDuplicates = acknowledgedResponse.entities
@@ -1696,9 +1640,6 @@ export default {
 				this.acknowledgedPagination = acknowledgedResponse.pagination
 				this.unacknowledgedPagination = unacknowledgedResponse.pagination
 				this.projects = projectsResponse
-				if (initialProPreview && typeof initialProPreview === 'object') {
-					this.proFormatPreview = initialProPreview
-				}
 				if (!this.currentDuplicate && this.activeView === 'details') {
 					this.currentDuplicate = this.unacknowledgedDuplicates[0] || this.acknowledgedDuplicates[0] || null
 				}
@@ -1765,10 +1706,7 @@ export default {
 
 			if (completedNewScan) {
 				this.scanCompletedInSession = true
-				await Promise.all([
-					this.refreshDuplicates({ silent: true }),
-					this.refreshProFormatPreview(),
-				])
+				await this.refreshDuplicates({ silent: true })
 				if (wasRunning && typeof notifyScanCompleted === 'function') {
 					notifyScanCompleted()
 				}
@@ -1824,10 +1762,7 @@ export default {
 						this.wasTrackingActiveScan = false
 						this.scanCompletedInSession = true
 						this.clearScanPollTimer()
-						await Promise.all([
-							this.refreshDuplicates({ silent: true }),
-							this.refreshProFormatPreview(),
-						])
+						await this.refreshDuplicates({ silent: true })
 						if (typeof notifyScanCompleted === 'function') {
 							notifyScanCompleted()
 						}
@@ -2153,14 +2088,17 @@ export default {
 				? Boolean(isProCompanionInstalled())
 				: false
 			const storage = this.getSafeLocalStorage()
-			const prefs = typeof loadProModalPreferences === 'function'
-				? loadProModalPreferences(storage)
-				: { dismissed: false, autoShown: false }
-			this.proModalDismissed = Boolean(prefs && prefs.dismissed)
-			this.proModalAutoShown = Boolean(prefs && prefs.autoShown)
-			this.proPreviewBannerDismissed = typeof loadProPreviewBannerDismissed === 'function'
-				? Boolean(loadProPreviewBannerDismissed(storage))
-				: false
+			// Keep the previous commercial preference intact, even after the pilot ends.
+			if (typeof loadProModalPreferences !== 'function') {
+				return
+			}
+			this.commercialDismissed = loadProModalPreferences(storage).dismissed
+			const prefs = loadProModalPreferences(storage, this.pilotStorage())
+			this.proModalDismissed = prefs.dismissed
+			this.proModalAutoShown = prefs.autoShown
+		},
+		pilotStorage() {
+			return { storageKey: 'pilot-v1:' + getProModalPreferencesStorageKey() }
 		},
 		async refreshProFormatPreview() {
 			if (this.proCompanionInstalled || typeof api.fetchProFormatPreview !== 'function') {
@@ -2177,10 +2115,9 @@ export default {
 			}
 		},
 		dismissProPreviewBanner() {
-			this.proPreviewBannerDismissed = true
-			if (typeof saveProPreviewBannerDismissed === 'function') {
-				saveProPreviewBannerDismissed(this.getSafeLocalStorage(), true)
-			}
+			this.clearProModalAutoOpenTimer()
+			this.showCommercialDetails = false
+			this.closeProUpgradeModal({ dontShowAgain: true })
 		},
 		clearProModalAutoOpenTimer() {
 			if (this.proModalAutoOpenTimer) {
@@ -2242,46 +2179,46 @@ export default {
 			if (!canShow) {
 				return false
 			}
-			this.proModalAutoShown = true
-			if (typeof saveProModalPreferences === 'function') {
-				saveProModalPreferences(this.getSafeLocalStorage(), {
-					dismissed: this.proModalDismissed,
-					autoShown: true,
-				})
+			// Another tab may already have shown this campaign during the delay.
+			if (typeof loadProModalPreferences === 'function') {
+				const latest = loadProModalPreferences(this.getSafeLocalStorage(), this.pilotStorage())
+				if (latest.dismissed || latest.autoShown) {
+					this.proModalDismissed = latest.dismissed
+					this.proModalAutoShown = latest.autoShown
+					return false
+				}
 			}
-			this.proModalOpen = true
-			return true
+			return this.openProUpgradeModal()
 		},
-		openProUpgradeModal() {
-			this.clearProModalAutoOpenTimer()
-			if (this.proCompanionInstalled) {
+		openProUpgradeModal(commercial = false) {
+			if (this.proCompanionInstalled || this.proModalOpen) {
 				return false
+			}
+			this.clearProModalAutoOpenTimer()
+			this.showCommercialDetails = commercial
+			if (commercial) {
+				this.refreshProFormatPreview()
+			} else {
+				this.rememberModalChoice({ dontShowAgain: this.proModalDismissed })
 			}
 			this.proModalOpen = true
 			return true
 		},
 		closeProUpgradeModal(payload = {}) {
 			this.proModalOpen = false
-			const dontShowAgain = Boolean(payload && payload.dontShowAgain)
-			this.proModalDismissed = dontShowAgain
-			this.proModalAutoShown = true
-			if (typeof saveProModalPreferences === 'function') {
-				saveProModalPreferences(this.getSafeLocalStorage(), {
-					dismissed: this.proModalDismissed,
-					autoShown: true,
-				})
-			}
+			this.rememberModalChoice(payload)
 		},
-		handleProLinkOpened(payload = {}) {
-			if (payload && payload.dontShowAgain) {
-				this.proModalDismissed = true
+		rememberModalChoice(payload = {}) {
+			const dismissed = Boolean(payload.dontShowAgain)
+			if (this.showCommercialDetails) {
+				this.commercialDismissed = dismissed
+			} else {
+				this.proModalDismissed = dismissed
+				this.proModalAutoShown = true
 			}
-			this.proModalAutoShown = true
 			if (typeof saveProModalPreferences === 'function') {
-				saveProModalPreferences(this.getSafeLocalStorage(), {
-					dismissed: this.proModalDismissed,
-					autoShown: true,
-				})
+				saveProModalPreferences(this.getSafeLocalStorage(), { dismissed, autoShown: true },
+					this.showCommercialDetails ? {} : this.pilotStorage())
 			}
 		}
 	}
@@ -2508,77 +2445,37 @@ export default {
 .pro-format-preview-banner {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	flex-wrap: wrap;
-	gap: 10px 16px;
-	padding-block: 10px;
-	padding-inline: 20px;
-	border-bottom: 1px solid var(--color-border);
-	background-color: var(--color-background-hover);
-	box-sizing: border-box;
-}
-
-.pro-format-preview-banner__copy {
-	display: flex;
-	align-items: baseline;
-	flex-wrap: wrap;
-	gap: 6px 10px;
-	min-width: 0;
-	flex: 1 1 320px;
-}
-
-.pro-format-preview-banner__title {
-	font-size: var(--df-font-size-sm, 0.85rem);
-	font-weight: 700;
-	line-height: 1.35;
+	gap: 14px;
+	padding: 15px 16px;
+	margin: 16px;
+	border: 1px solid var(--color-border);
+	border-radius: 12px;
+	background: var(--color-primary-element-light, #edf7ff);
 	color: var(--color-main-text);
-	white-space: nowrap;
 }
 
-.pro-format-preview-banner__text {
-	font-size: var(--df-font-size-sm, 0.85rem);
-	line-height: 1.45;
-	color: var(--color-text-maxcontrast);
-	font-variant-numeric: tabular-nums;
+.pro-format-preview-banner__copy { display: grid; gap: 3px; flex: 1; }
+.pro-format-preview-banner__title { font-size: 16px; font-weight: 700; }
+.pro-format-preview-banner__text { color: var(--color-text-maxcontrast); font-size: 14px; line-height: 1.45; }
+.pro-format-preview-banner__actions { display: flex; align-items: center; gap: 8px; }
+.pro-format-preview-banner button.pro-format-preview-banner__link {
+	color: var(--color-primary-element-text, white);
+	background: var(--color-primary-element, #006ba6);
+	padding: 10px 20px;
+	min-height: 44px;
+	border: 0;
+	border-radius: 22px;
+	font-weight: 700;
 }
 
-.pro-format-preview-banner__actions {
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	flex-shrink: 0;
+@media (max-width: 1000px) {
+	.pro-format-preview-banner img { display: none; }
 }
-
-.pro-format-preview-banner__link {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: 6px;
-	min-height: 32px;
-	padding-block: 5px;
-	padding-inline: 11px;
-	border: 1px solid var(--color-border-dark, var(--color-border));
-	border-radius: var(--border-radius-large, 8px);
-	background-color: var(--color-main-background);
-	color: var(--color-primary-element, #00679e);
-	font-size: var(--df-font-size-xs, 0.78rem);
-	font-weight: 600;
-	line-height: 1.25;
-	text-decoration: none;
-	white-space: nowrap;
-	box-sizing: border-box;
-	transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-
-.pro-format-preview-banner__link:hover {
-	background-color: var(--color-background-dark);
-	border-color: var(--color-primary-element, #00679e);
-	text-decoration: none;
-}
-
-.pro-format-preview-banner__link:focus-visible {
-	outline: 2px solid var(--color-primary-element, #0082c9);
-	outline-offset: 2px;
+@media (max-width: 700px) {
+	.pro-format-preview-banner { position: relative; flex-direction: column; align-items: stretch; margin: 10px; }
+	.pro-format-preview-banner__title { padding-inline-end: 28px; }
+	.pro-format-preview-banner__link { width: 100%; }
+	.pro-format-preview-banner__dismiss { position: absolute; inset-inline-end: 4px; top: 4px; }
 }
 
 .pro-format-preview-banner__dismiss {
