@@ -297,7 +297,10 @@ After the checks, stop the isolated instance with `docker compose down`.
 ## Duplicate Finder Pro (Optional Companion App)
 
 Duplicate Finder Community remains 100% free and open source under `AGPL-3.0-or-later`.
-For self-hosted Nextcloud 28-35 administrators managing multi-user instances, an optional companion app is available ([Duplicate Finder Pro](https://eclipse-technology.eu/duplicatefinder-pro/), 19 EUR one-time, 100% offline Ed25519 license, zero telemetry) adding fleet-wide governance reports (`--privacy-mode`), Storage Trend quota forecasting, perceptual dHash near-duplicate photo clustering, automated dry-run cleanup policies, and a SHA-256 hash-chained audit log.
+
+[Duplicate Finder Pro](https://eclipse-technology.eu/en/duplicate-finder-pro/) adds reports across accounts, storage forecasts, similar photo detection and cleanup previews. A lifetime license for one server costs €19. The €29 monthly plan covers up to three servers and includes priority support and a read-only preview of duplicates within a personal folder and its subfolders. The folder preview is also available to approved pilots. It excludes shared folders, Team folders and separate storage mounts.
+
+**Pro requires an internet connection, including for lifetime licenses.** Sign in with a code sent to your email address. Before each protected operation, your Nextcloud server contacts Eclipse Technology over HTTPS to check your access and server limit. If the check fails, the operation does not start. The check uses a pseudonymous server identifier and session information. It does not send file contents or paths to Eclipse.
 
 ## Special thanks
 
