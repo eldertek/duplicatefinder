@@ -7,6 +7,7 @@
 			<div class="app-navigation-header">
 				<DuplicateNavigation
 					ref="duplicateNavigation"
+					:pro-summary="pilot.short"
 					:acknowledged-duplicates="acknowledgedDuplicates"
 					:unacknowledged-duplicates="unacknowledgedDuplicates"
 					:currentDuplicateId="currentDuplicate?.id"
@@ -698,6 +699,7 @@
 				v-if="!proCompanionInstalled"
 				:open="proModalOpen"
 				:initial-dont-show-again="showCommercialDetails ? commercialDismissed : proModalDismissed"
+				:comparison="pilot"
 				:pilot="showCommercialDetails ? null : pilot"
 				:pro-preview="proFormatPreview"
 				@close="closeProUpgradeModal"

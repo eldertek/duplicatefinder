@@ -18,21 +18,16 @@
 					</svg>
 				</button>
 				<img v-if="pilot.illustration" :src="pilot.illustration" alt="">
-				<div class="pilot-label">{{ pilot.label }} <span>{{ pilot.free }}</span></div>
+				<div class="pilot-label">Duplicate Finder Pro <span>{{ pilot.free }}</span></div>
 				<h2 id="pro-upgrade-dialog-title">{{ pilot.title }}</h2>
 			</header>
 			<div class="pilot-body">
-				<p id="pro-upgrade-dialog-subtitle">{{ pilot.lead }}</p>
-				<p>{{ pilot.intro }}</p>
-				<h3>{{ pilot.offer }}</h3>
-				<ul>
-					<li v-for="benefit in pilot.benefits" :key="benefit">
-						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-							<path d="m6 12 4 4 8-8" />
-						</svg>
-						{{ benefit }}
-					</li>
-				</ul>
+				<dl id="pro-upgrade-dialog-subtitle" class="df-compare">
+					<div v-for="row in pilot.rows" :key="row[0]">
+						<dt>{{ row[0] }}</dt>
+						<dd>{{ row[1] }}</dd>
+					</div>
+				</dl>
 				<p class="pilot-feedback">{{ pilot.feedback }}</p>
 				<div class="pilot-actions">
 					<a class="pilot-apply" :href="pilot.whatsAppUrl" target="_blank" rel="noopener noreferrer" @click="handleOpenLink">
@@ -42,7 +37,7 @@
 						{{ pilot.cta }}
 					</a>
 					<a :href="pilot.proUrl" target="_blank" rel="noopener noreferrer" @click="handleOpenLink">
-						{{ pilot.more }} <span aria-hidden="true">&#8599;</span>
+						{{ pilot.more }} <span aria-hidden="true">&#8599;&#65038;</span>
 					</a>
 				</div>
 			</div>
@@ -108,12 +103,12 @@
 			<div class="pro-upgrade-dialog__body">
 				<div class="pro-upgrade-dialog__facts" role="list">
 					<div class="pro-upgrade-dialog__fact" role="listitem">
-						<span class="pro-upgrade-dialog__fact-value">{{ t('duplicatefinder', '19 EUR one-time') }}</span>
-						<span class="pro-upgrade-dialog__fact-label">{{ t('duplicatefinder', 'No subscription') }}</span>
+						<span class="pro-upgrade-dialog__fact-value">{{ comparison.price || t('duplicatefinder', '19 EUR one-time') }}</span>
+						<span class="pro-upgrade-dialog__fact-label">{{ comparison.once || t('duplicatefinder', 'No subscription') }}</span>
 					</div>
 					<div class="pro-upgrade-dialog__fact" role="listitem">
-						<span class="pro-upgrade-dialog__fact-value">{{ t('duplicatefinder', '100% offline license') }}</span>
-						<span class="pro-upgrade-dialog__fact-label">{{ t('duplicatefinder', 'Ed25519 key, zero telemetry') }}</span>
+						<span class="pro-upgrade-dialog__fact-value">{{ comparison.login }}</span>
+						<span class="pro-upgrade-dialog__fact-label">{{ comparison.online }}</span>
 					</div>
 					<div class="pro-upgrade-dialog__fact" role="listitem">
 						<span class="pro-upgrade-dialog__fact-value">{{ t('duplicatefinder', 'AGPL-3.0 preserved') }}</span>
@@ -150,7 +145,12 @@
 					</div>
 				</div>
 
-				<ul class="pro-upgrade-dialog__features">
+				<dl v-if="comparison.rows.length" class="df-compare">
+					<div v-for="row in comparison.rows" :key="row[0]">
+						<dt>{{ row[0] }}</dt><dd>{{ row[1] }}</dd>
+					</div>
+				</dl>
+				<ul v-else class="pro-upgrade-dialog__features">
 					<li
 						v-for="feature in features"
 						:key="feature.id"
@@ -194,7 +194,7 @@
 					</button>
 					<a
 						class="pro-upgrade-dialog__primary-btn"
-						:href="proUrl"
+						:href="comparison.proUrl || proUrl"
 						target="_blank"
 						rel="noopener noreferrer"
 						@click="handleOpenLink">
@@ -254,6 +254,7 @@ function formatPreviewCount(count) {
 export default {
 	name: 'ProUpgradeModal',
 	props: {
+		comparison: { type: Object, default: () => ({ login: 'Email sign-in', online: 'Online validation', rows: [] }) },
 		pilot: {
 			type: Object,
 			default: null,
@@ -953,5 +954,37 @@ dialog.pilot-dialog::backdrop { background: #09223e70; backdrop-filter: blur(2px
 	.pilot-actions { margin-top: 12px; }
 	.pilot-actions a, .pilot-foot button { font-size: 14px; width: 100%; padding-inline: 8px; white-space: normal; }
 	.pilot-foot { padding: 4px 18px 10px; font-size: 13px; }
+}
+.df-compare { margin: 0 0 16px; }
+.df-compare > div { display:grid; grid-template-columns: 134px 1fr; gap:16px; padding: 14px 0; align-items: baseline; }
+.df-compare > div + div { border-top: 1px solid var(--color-border, #dbe5ed); }
+.df-compare > div:first-child { padding-top:0; }
+.df-compare dt { font-weight: 700; color: var(--color-main-text); }
+.df-compare > div:last-child dt { color: var(--color-primary-element-text-dark, #006ba6); }
+.df-compare dd { margin:0; line-height:1.4; font-weight:400; }
+.pilot .pilot-feedback { border-inline-start: 2px solid var(--accent); padding-inline-start:12px; }
+.pilot .pilot-head h2 { max-width:76%; }
+.pilot .pilot-label span { color:var(--ink); background:var(--paper); }
+@media(max-width:600px){
+ .df-compare { margin:0 0 6px; }
+ .df-compare > div { grid-template-columns:1fr; gap:3px; padding:10px 0; }
+ .pilot .pilot-head h2 { max-width:none; }
+ .pilot .pilot-actions a, .pilot .pilot-foot button { min-height:44px; }
+}
+dialog.pro-upgrade-dialog .df-compare :is(dt,dd) {
+ display:block; float:none; width:auto; min-width:0; max-width:none; padding:0; margin:0;
+ white-space: normal; text-align:start; line-height:1.38; overflow-wrap:break-word;
+}
+dialog.pro-upgrade-dialog .df-compare dt { color:var(--color-main-text); }
+.pilot .pilot-label, .pilot .pilot-actions a:not(.pilot-apply) { color:var(--ink); }
+.pilot .pilot-actions a:not(.pilot-apply) { text-decoration: underline; text-underline-offset:3px; }
+.pilot .pilot-label span { color:var(--color-primary-element-text); background:var(--accent); }
+.pilot h2 { font-weight:700; }
+.pilot .pilot-feedback { color:var(--ink); }
+@media(max-width:600px){
+ dialog.pro-upgrade-dialog .df-compare > div { gap:3px; padding-block:8px; }
+ .pilot .pilot-foot { padding:2px 14px 10px; }
+ .pilot .pilot-label { letter-spacing:.03em; }
+ .pilot .pilot-body { padding-top:6px; }
 }
 </style>

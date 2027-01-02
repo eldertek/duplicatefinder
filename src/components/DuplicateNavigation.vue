@@ -250,7 +250,7 @@
                             <polyline points="2 12 12 17 22 12"></polyline>
                         </svg>
                         <span>{{ t('duplicatefinder', 'Duplicate Finder Pro') }}</span>
-                        <span class="menu-item-description">{{ t('duplicatefinder', 'Multi-user governance, dHash photo clustering, and offline Ed25519 license') }}</span>
+                        <span class="menu-item-description">{{ proSummary }}</span>
                     </button>
                 </div>
                 
@@ -767,6 +767,7 @@ export default {
         Folder
     },
     props: {
+        proSummary: { type: String, default: "" },
         acknowledgedDuplicates: Array,
         unacknowledgedDuplicates: Array,
         currentDuplicateId: [String, Number],

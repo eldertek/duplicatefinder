@@ -1,3 +1,9 @@
+## 1.11.4 - 2027-01-02
+### Changed
+- Compare Free and Pro directly in the Nextcloud app. See how exact duplicates, similar photos and multi-group reviews differ.
+- Clarify which features need a pilot account or subscription and how online validation works.
+- Localize the pilot invitation and offer links in English, French, German and Spanish. Existing dismissal choices are preserved.
+
 ## 1.11.3 - 2026-12-24
 ### Changed
 - Invite administrators and service providers to try Pro during the pilot with no purchase obligation. The invitation has a separate per-user preference and is hidden when Pro is installed.

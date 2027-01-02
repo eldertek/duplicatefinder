@@ -344,7 +344,8 @@ describe('Duplicate Finder Pro modal and Swiss-army knife features', () => {
 		const text = vm.$el.textContent
 		assert.ok(text.includes('Duplicate Finder Pro'))
 		assert.ok(text.includes('19 EUR one-time'))
-		assert.ok(text.includes('100% offline license'))
+		assert.ok(!text.includes('100% offline license'))
+		assert.ok(text.includes('Online validation'))
 		assert.ok(text.includes('AGPL-3.0'))
 		assert.ok(text.includes('--privacy-mode'))
 		assert.ok(text.includes('Storage Trend'))
@@ -522,7 +523,7 @@ describe('Duplicate Finder Pro modal and Swiss-army knife features', () => {
 		assert.equal(vm.maybeAutoOpenProModal(), true)
 		await settle()
 		assert.equal(vm.$el.querySelectorAll('dialog[open]').length, 1)
-		assert.equal(vm.$el.querySelectorAll('.pilot li').length, 4)
+		assert.equal(vm.$el.querySelectorAll('.pilot .df-compare dd').length, 3)
 		assert.equal(vm.$el.querySelector('.pro-upgrade-dialog__surface'), null)
 		assert.equal(vm.$el.querySelector('.pilot-foot input').checked, false)
 		vm.$el.querySelector('.pilot-foot button').click()
@@ -543,14 +544,14 @@ describe('Duplicate Finder Pro modal and Swiss-army knife features', () => {
 
 	test('Pilot links use only localized public copy and retain nc_app attribution on the site', () => {
 		const { getPilotCampaign } = loadModule('src/tools/pilotCampaign.js', { '@nextcloud/router': { generateFilePath: (...parts) => '/' + parts.join('/') } })
-		for (const [locale, page, greeting] of [['fr-FR', 'fr.html', 'Bonjour'], ['de_DE', 'de.html', 'Hallo'], ['en', '', 'Hi'], ['es', '', 'Hi']]) {
+		for (const [locale, page, greeting] of [['fr-FR', 'fr.html', 'Bonjour'], ['de_DE', 'de.html', 'Hallo'], ['en', '', 'Hi'], ['es', '', 'Hola'], ['it', '', 'Hi']]) {
 			document.documentElement.lang = locale
 			const pilot = getPilotCampaign()
 			const url = new URL(pilot.whatsAppUrl)
 			assert.equal(url.origin + url.pathname, 'https://wa.me/33765155839')
 			assert.deepEqual([...url.searchParams], [['text', pilot.message]])
 			assert.ok(pilot.message.startsWith(greeting))
-			assert.equal(pilot.proUrl, 'https://eclipse-technology.eu/duplicatefinder-pro/' + page + '?src=nc_app')
+			assert.equal(pilot.proUrl, locale === 'es' ? 'https://eclipse-technology.eu/es/duplicate-finder-pro/?src=nc_app' : 'https://eclipse-technology.eu/duplicatefinder-pro/' + page + '?src=nc_app')
 		}
 		document.documentElement.lang = ''
 	})
